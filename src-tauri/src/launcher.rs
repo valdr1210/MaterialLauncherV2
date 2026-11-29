@@ -326,10 +326,10 @@ pub async fn launch_minecraft(app: AppHandle, opts: Value) -> Result<Value, Stri
                         let _ = save_config(&cfg);
                     }
                 }
-                emit_log(&app, "[MaterialLauncher]: Токен Microsoft успешно обновлен в фоне.");
+                emit_log(&app, "[MaterialLauncher]: Microsoft token refreshed in background.");
             }
             Err(e) => {
-                emit_log(&app, &format!("[MaterialLauncher]: Фоновое обновление токена пропущено: {}", e));
+                emit_log(&app, &format!("[MaterialLauncher]: Background token refresh skipped: {}", e));
             }
         }
     }
@@ -355,8 +355,8 @@ pub async fn launch_minecraft(app: AppHandle, opts: Value) -> Result<Value, Stri
         let inst_id = inst.get("id").and_then(|v| v.as_str()).unwrap_or("");
         let d = get_instance_dir(inst_id)?;
         let md = get_instance_mods_dir(inst_id)?;
-        emit_log(&app, &format!("[MaterialLauncher]: Изолированная папка версии: {}", d.display()));
-        emit_log(&app, &format!("[MaterialLauncher]: Изолированная папка модов: {}", md.display()));
+        emit_log(&app, &format!("[MaterialLauncher]: Isolated version directory: {}", d.display()));
+        emit_log(&app, &format!("[MaterialLauncher]: Isolated mods directory: {}", md.display()));
         if inst.get("mods").and_then(|v| v.as_array()).map(|a| !a.is_empty()).unwrap_or(false) {
             emit_status(&app, json!({ "status": "downloading", "message": "Проверка и скачивание модов..." }));
             let _ = download_all_instance_mods(Some(&app), inst_id).await;
@@ -385,31 +385,31 @@ pub async fn launch_minecraft(app: AppHandle, opts: Value) -> Result<Value, Stri
         emit_status(&app, json!({ "status": "preparing", "message": "Подготовка загрузчика Fabric..." }));
         custom_profile = ensure_fabric_profile(&version_id, preferred_loader).await;
         if let Some(ref p) = custom_profile {
-            emit_log(&app, &format!("[MaterialLauncher]: Установлен профиль Fabric: {}", p));
+            emit_log(&app, &format!("[MaterialLauncher]: Fabric profile ready: {}", p));
         }
     } else if loader_type == "quilt" {
         emit_status(&app, json!({ "status": "preparing", "message": "Подготовка загрузчика Quilt..." }));
         custom_profile = ensure_quilt_profile(&version_id, preferred_loader).await;
         if let Some(ref p) = custom_profile {
-            emit_log(&app, &format!("[MaterialLauncher]: Установлен профиль Quilt: {}", p));
+            emit_log(&app, &format!("[MaterialLauncher]: Quilt profile ready: {}", p));
         }
     } else if loader_type == "forge" {
         emit_status(&app, json!({ "status": "preparing", "message": "Подготовка загрузчика Forge..." }));
         match ensure_forge_installer(&version_id, preferred_loader).await {
             Ok(p) => {
-                emit_log(&app, &format!("[MaterialLauncher]: Найден установщик Forge: {}", p.display()));
+                emit_log(&app, &format!("[MaterialLauncher]: Found Forge installer: {}", p.display()));
                 forge_installer = Some(p);
             }
             Err(e) => {
-                emit_log(&app, &format!("[MaterialLauncher]: Ошибка подготовки Forge: {}", e));
+                emit_log(&app, &format!("[MaterialLauncher]: Forge preparation error: {}", e));
             }
         }
     }
 
-    emit_log(&app, &format!("[MaterialLauncher]: Запуск Minecraft {} ({})", version_id, version_type));
+    emit_log(&app, &format!("[MaterialLauncher]: Launching Minecraft {} ({})", version_id, version_type));
     emit_log(&app, &format!("[MaterialLauncher]: Java: {}", selected_java));
-    emit_log(&app, &format!("[MaterialLauncher]: Игрок: {} ({})", player_name, acc_type));
-    emit_log(&app, &format!("[MaterialLauncher]: Память: {}M - {}M, Разрешение: {}x{}", min_ram, max_ram, width, height));
+    emit_log(&app, &format!("[MaterialLauncher]: Player: {} ({})", player_name, acc_type));
+    emit_log(&app, &format!("[MaterialLauncher]: Memory: {}M - {}M, Resolution: {}x{}", min_ram, max_ram, width, height));
     emit_status(&app, json!({ "status": "preparing", "message": format!("Подготовка к запуску {}...", version_id) }));
 
     // 1. Load base version.json and merge loader profile if present
@@ -771,7 +771,7 @@ pub async fn launch_minecraft(app: AppHandle, opts: Value) -> Result<Value, Stri
     if java_major >= 21 && (gc_preset == "zgc" || (gc_preset == "auto" && max_ram >= 6144)) {
         jvm_args.push("-XX:+UseZGC".to_string());
         jvm_args.push("-XX:+ZGenerational".to_string());
-        emit_log(&app, "[MaterialLauncher]: Активирован ультранизколатентный Generational ZGC");
+        emit_log(&app, "[MaterialLauncher]: Enabled ultra-low-latency Generational ZGC");
     } else if !jvm_args.iter().any(|a| a.contains("UseG1GC") || a.contains("UseZGC") || a.contains("UseParallelGC")) {
         for flag in [
             "-XX:+UseG1GC",
@@ -792,7 +792,7 @@ pub async fn launch_minecraft(app: AppHandle, opts: Value) -> Result<Value, Stri
         ] {
             jvm_args.push(flag.to_string());
         }
-        emit_log(&app, "[MaterialLauncher]: Активированы оптимизированные GC-флаги Aikar G1GC");
+        emit_log(&app, "[MaterialLauncher]: Enabled optimized Aikar G1GC flags");
     }
 
     if use_forge_wrapper {
@@ -940,7 +940,7 @@ pub async fn launch_minecraft(app: AppHandle, opts: Value) -> Result<Value, Stri
             Ok(status) => status.code().unwrap_or(0),
             Err(_) => 1,
         };
-        emit_log(&app, &format!("Minecraft завершил работу с кодом: {}", code));
+        emit_log(&app, &format!("Minecraft exited with code: {}", code));
         let _ = app.emit("mc-launch-close", code);
         emit_status(&app, json!({ "status": "closed", "message": format!("Minecraft закрыт ({})", code), "exitCode": code }));
         if close_on_exit {

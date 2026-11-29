@@ -1954,7 +1954,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnAccAddMicrosoft) btnAccAddMicrosoft.disabled = true;
     if (btnAccAddMicrosoftBrowser) btnAccAddMicrosoftBrowser.disabled = true;
     if (msBrowserLoginBtn) msBrowserLoginBtn.disabled = true;
-    appendConsoleLog(viaBrowser ? '[Auth]: Запуск входа Microsoft через браузер...' : '[Auth]: Открытие окна авторизации Microsoft...');
+    appendConsoleLog(viaBrowser ? '[Auth]: Starting Microsoft login via browser...' : '[Auth]: Opening Microsoft login window...');
 
     try {
       const res = await loginFn();
@@ -1982,7 +1982,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         saveConfig();
         renderAccountsTable();
-        appendConsoleLog(`[Auth]: Успешный вход в аккаунт Microsoft: ${newAcc.name}`);
+        appendConsoleLog(`[Auth]: Successfully signed in to Microsoft account: ${newAcc.name}`);
         showSnackbar((window.I18N ? window.I18N.t('toast_login_success', 'Вход выполнен: {name}') : 'Вход выполнен: {name}').replace('{name}', newAcc.name), 'success');
       } else {
         const errText = window.I18N ? window.I18N.t('error_login_failed', 'Ошибка входа: ') : 'Ошибка входа: ';
@@ -2065,7 +2065,7 @@ document.addEventListener('DOMContentLoaded', () => {
     saveConfig();
     renderAccountsTable();
     addOfflineModal?.classList.remove('open');
-    appendConsoleLog(`[Auth]: Добавлен автономный профиль: ${cleanName}`);
+    appendConsoleLog(`[Auth]: Added offline profile: ${cleanName}`);
     showSnackbar((window.I18N ? window.I18N.t('toast_profile_added', 'Профиль "{name}" добавлен') : 'Профиль "{name}" добавлен').replace('{name}', cleanName), 'success');
   });
 
@@ -2184,7 +2184,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderAccountsTable();
         updateSidebarProfile();
         elyModal?.classList.remove('open');
-        appendConsoleLog(`[Auth]: Успешный вход в аккаунт Ely.by: ${newAcc.name}`);
+        appendConsoleLog(`[Auth]: Successfully signed in to Ely.by account: ${newAcc.name}`);
         showSnackbar((window.I18N ? window.I18N.t('toast_ely_login_success', 'Вход в Ely.by выполнен: {name}') : 'Вход в Ely.by выполнен: {name}').replace('{name}', newAcc.name), 'success');
       } else {
         if (elyStatusMsg) {
@@ -2330,7 +2330,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   btnClearConsole?.addEventListener('click', () => {
     if (consoleOutputText) {
-      consoleOutputText.textContent = window.I18N ? window.I18N.t('console_cleared', 'Консоль очищена.') : 'Консоль очищена.';
+      consoleOutputText.textContent = 'Console cleared.';
     }
   });
 
@@ -2671,7 +2671,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (window.electronAPI) {
     window.electronAPI.onLaunchStatus((stat) => {
       console.log('[MC Status]:', stat);
-      appendConsoleLog(`[Статус]: ${stat.message || stat.status}`);
+      appendConsoleLog(`[Status]: ${stat.status || 'unknown'}`);
 
       if (stat.status === 'downloading') {
         if (!isLaunching || isGameRunning) return;
@@ -2699,7 +2699,7 @@ document.addEventListener('DOMContentLoaded', () => {
       } else if (stat.status === 'closed') {
         resetPlayButtons();
       } else if (stat.status === 'error') {
-        appendConsoleLog(`[СБОЙ]: ${stat.message || 'Ошибка запуска'}`);
+        appendConsoleLog(`[ERROR]: Launch failed (${stat.status || 'error'})`);
         if (appConfig.showConsoleOnError) {
           consoleModal?.classList.add('open');
         }
@@ -2723,13 +2723,13 @@ document.addEventListener('DOMContentLoaded', () => {
           const tot = prog.total || 0;
           launchVersionTitle.textContent = `${prog.type || 'assets'}: ${cur}/${tot} (${prog.percent}%)`;
         }
-        appendConsoleLog(`[Загрузка]: ${prog.type || 'Ресурсы'} - ${prog.percent}% (${prog.current || prog.task || 0}/${prog.total || 0})`);
+        appendConsoleLog(`[Download]: ${prog.type || 'Assets'} - ${prog.percent}% (${prog.current || prog.task || 0}/${prog.total || 0})`);
       }
     });
 
     window.electronAPI.onLaunchClose((code) => {
       console.log('[MC Process Exit Code]:', code);
-      appendConsoleLog(`[Процесс завершён с кодом]: ${code}`);
+      appendConsoleLog(`[Process exited with code]: ${code}`);
       resetPlayButtons();
 
       if (code !== 0) {
@@ -2775,10 +2775,10 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       appendConsoleLog('----------------------------------------');
-      appendConsoleLog(`[Запуск]: Minecraft ${selectedVersion} (${selectedVersionType})`);
-      appendConsoleLog(`[Игрок]: ${activeAcc.name} (${activeAcc.type})`);
-      appendConsoleLog(`[Разрешение]: ${appConfig.windowWidth}x${appConfig.windowHeight}, Полноэкранный: ${appConfig.fullscreen}`);
-      appendConsoleLog(`[Память]: Min ${appConfig.minRam}M, Max ${appConfig.maxRam}M, PermGen ${appConfig.permGen}M`);
+      appendConsoleLog(`[Launch]: Minecraft ${selectedVersion} (${selectedVersionType})`);
+      appendConsoleLog(`[Player]: ${activeAcc.name} (${activeAcc.type})`);
+      appendConsoleLog(`[Resolution]: ${appConfig.windowWidth}x${appConfig.windowHeight}, Fullscreen: ${appConfig.fullscreen}`);
+      appendConsoleLog(`[Memory]: Min ${appConfig.minRam}M, Max ${appConfig.maxRam}M, PermGen ${appConfig.permGen}M`);
 
       const launchPayload = {
         version: selectedVersion,
@@ -2809,7 +2809,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
           const res = await window.electronAPI.launchMinecraft(launchPayload);
           if (!res.success) {
-            appendConsoleLog(`[Ошибка запуска]: ${res.error || 'Неизвестная ошибка'}`);
+            appendConsoleLog(`[Launch Error]: ${res.error || 'Unknown error'}`);
             if (appConfig.showConsoleOnError) {
               consoleModal?.classList.add('open');
             }
@@ -2817,7 +2817,7 @@ document.addEventListener('DOMContentLoaded', () => {
             resetPlayButtons();
           }
         } catch (err) {
-          appendConsoleLog(`[Исключение запуска]: ${err.message}`);
+          appendConsoleLog(`[Launch Exception]: ${err.message}`);
           if (appConfig.showConsoleOnError) {
             consoleModal?.classList.add('open');
           }
