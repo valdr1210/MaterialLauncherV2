@@ -1064,22 +1064,20 @@ main {
   gap: 7px;
   padding: 7px 14px;
   border-radius: 9999px;
-  background: rgba(94, 198, 77, 0.14);
-  border: 1px solid rgba(94, 198, 77, 0.4);
+  background: rgba(94, 198, 77, 0.12);
+  border: 1px solid rgba(94, 198, 77, 0.36);
   color: #6ee05c;
   font-size: 13px;
   font-weight: 600;
   line-height: 1;
   text-decoration: none;
-  transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
 }
 
 .footer-links a.millida-rating-btn:hover {
-  background: rgba(94, 198, 77, 0.24);
-  border-color: rgba(94, 198, 77, 0.75);
+  background: rgba(94, 198, 77, 0.2);
+  border-color: rgba(94, 198, 77, 0.65);
   color: #88f078;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 14px rgba(94, 198, 77, 0.2);
 }
 
 .footer-links a.millida-rating-btn svg {
