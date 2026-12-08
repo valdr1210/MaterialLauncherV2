@@ -1058,27 +1058,31 @@ main {
 }
 
 /* Millida Rating Badge Button */
-.millida-rating-btn {
+.footer-links a.millida-rating-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
+  gap: 7px;
+  padding: 7px 14px;
   border-radius: 9999px;
   background: rgba(94, 198, 77, 0.14);
-  border: 1px solid rgba(94, 198, 77, 0.35);
-  color: #5ec64d !important;
+  border: 1px solid rgba(94, 198, 77, 0.4);
+  color: #6ee05c;
   font-size: 13px;
   font-weight: 600;
+  line-height: 1;
   text-decoration: none;
-  transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease;
+  transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
 }
 
-.millida-rating-btn:hover {
+.footer-links a.millida-rating-btn:hover {
   background: rgba(94, 198, 77, 0.24);
-  border-color: rgba(94, 198, 77, 0.6);
+  border-color: rgba(94, 198, 77, 0.75);
+  color: #88f078;
   transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(94, 198, 77, 0.2);
 }
 
-.millida-rating-btn svg {
+.footer-links a.millida-rating-btn svg {
   flex-shrink: 0;
+  color: #5ec64d;
 }
