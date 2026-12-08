@@ -1056,3 +1056,29 @@ main {
     display: none;
   }
 }
+
+/* Millida Rating Badge Button */
+.millida-rating-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  background: rgba(94, 198, 77, 0.14);
+  border: 1px solid rgba(94, 198, 77, 0.35);
+  color: #5ec64d !important;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+
+.millida-rating-btn:hover {
+  background: rgba(94, 198, 77, 0.24);
+  border-color: rgba(94, 198, 77, 0.6);
+  transform: translateY(-1px);
+}
+
+.millida-rating-btn svg {
+  flex-shrink: 0;
+}
