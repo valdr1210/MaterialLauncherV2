@@ -856,9 +856,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const customFontFileInput = document.getElementById('customFontFileInput');
 
   function getCustomFonts() {
-    if (Array.isArray(appConfig?.customFonts) && appConfig.customFonts.length > 0) {
-      return appConfig.customFonts;
-    }
+    try {
+      if (Array.isArray(appConfig?.customFonts) && appConfig.customFonts.length > 0) {
+        return appConfig.customFonts;
+      }
+    } catch {}
     try {
       const raw = localStorage.getItem('launcher_custom_fonts');
       const parsed = raw ? JSON.parse(raw) : [];
