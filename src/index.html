@@ -15,7 +15,7 @@
       <div class="titlebar-left">
         <div class="titlebar-app-icon" id="titlebarAppIcon" title="Material Launcher"></div>
         <span class="titlebar-title" data-i18n="app_title">Material Launcher</span>
-        <span class="titlebar-version" id="titlebarVersion">v1.5.1</span>
+        <span class="titlebar-version" id="titlebarVersion">v1.5.2</span>
       </div>
       <div class="titlebar-controls">
         <button class="window-btn" id="btnMinimize" data-i18n-title="window_minimize" title="Свернуть">
@@ -1021,7 +1021,9 @@
             <span data-i18n="btn_save">Сохранить</span>
           </button>
         </div>
-        <input type="text" id="manageInstanceDescInput" class="manage-rename-input" placeholder="Описание сборки (необязательно)..." data-i18n-placeholder="placeholder_instance_desc" maxlength="140" autocomplete="off" style="margin-top: 4px;" />
+        <div class="manage-rename-input-wrap" style="margin-top: 4px;">
+          <input type="text" id="manageInstanceDescInput" class="manage-rename-input" placeholder="Описание сборки (необязательно)..." data-i18n-placeholder="placeholder_instance_desc" maxlength="140" autocomplete="off" />
+        </div>
       </div>
 
       <!-- Navigation tabs inside modal: Installed vs Catalog -->
