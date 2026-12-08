@@ -390,5 +390,14 @@
   "font_montserrat": "Montserrat (Geométrica)",
   "font_comfortaa": "Comfortaa (Arredondada)",
   "font_minecraft": "Minecraft (Pixel)",
-  "app_typography_title": "Fonte"
+  "app_typography_title": "Fonte",
+  "version_card_tooltip": "Clique esquerdo para selecionar; clique direito para excluir",
+  "app_font_add_btn": "Adicionar fonte",
+  "app_font_add_tooltip": "Carregar fonte personalizada (.ttf, .otf, .woff, .woff2)",
+  "app_font_remove_tooltip": "Remover fonte selecionada",
+  "app_font_added": "Fonte adicionada",
+  "app_font_too_large": "Arquivo de fonte muito grande (máx. 5 MB)",
+  "update_available_msg": "Nova versão disponível: v{version}",
+  "update_btn_download": "Baixar",
+  "placeholder_instance_desc": "Descrição da instância (opcional)..."
 }

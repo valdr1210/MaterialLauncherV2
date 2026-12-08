@@ -1,6 +1,6 @@
 [package]
 name = "material-launcher"
-version = "1.4.2"
+version = "1.5.0"
 description = "Material Launcher in Material Design 3 (Tauri / Rust)"
 authors = ["MaterialLauncher"]
 edition = "2021"
@@ -35,5 +35,6 @@ open = "5"
 windows-sys = { version = "0.59", features = [
   "Win32_Foundation",
   "Win32_Security_Cryptography",
-  "Win32_System_Memory"
+  "Win32_System_Memory",
+  "Win32_System_SystemInformation"
 ] }

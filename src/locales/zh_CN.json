@@ -390,5 +390,14 @@
   "font_montserrat": "Montserrat (几何无衬线)",
   "font_comfortaa": "Comfortaa (圆角柔和)",
   "font_minecraft": "Minecraft (像素风格)",
-  "app_typography_title": "字体"
+  "app_typography_title": "字体",
+  "version_card_tooltip": "左键点击选择；右键点击删除版本",
+  "app_font_add_btn": "添加字体",
+  "app_font_add_tooltip": "加载自定义字体文件 (.ttf, .otf, .woff, .woff2)",
+  "app_font_remove_tooltip": "删除所选自定义字体",
+  "app_font_added": "已添加字体",
+  "app_font_too_large": "字体文件过大（最大 5 MB）",
+  "update_available_msg": "有新版本可用: v{version}",
+  "update_btn_download": "下载",
+  "placeholder_instance_desc": "整合包描述（可选）..."
 }

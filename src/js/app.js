@@ -125,6 +125,65 @@ document.addEventListener('DOMContentLoaded', () => {
       .catch(err => console.warn('Could not load themed SVG:', err));
   }
 
+
+  // 0.1. Dynamic App Version in Titlebar
+  const titlebarVersionEl = document.getElementById('titlebarVersion');
+  if (titlebarVersionEl && window.__TAURI__?.app?.getVersion) {
+    window.__TAURI__.app.getVersion().then(v => {
+      if (v) titlebarVersionEl.textContent = `v${v}`;
+    }).catch(() => {});
+  }
+
+
+  // 0.2. Background Update Checker (GitHub Releases)
+  function compareSemver(a, b) {
+    const pa = String(a || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+    const pb = String(b || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+    const len = Math.max(pa.length, pb.length, 3);
+    for (let i = 0; i < len; i++) {
+      const va = pa[i] || 0;
+      const vb = pb[i] || 0;
+      if (va > vb) return 1;
+      if (va < vb) return -1;
+    }
+    return 0;
+  }
+
+  async function checkForLauncherUpdates() {
+    try {
+      let currentVer = (titlebarVersionEl?.textContent || '').trim();
+      if (window.__TAURI__?.app?.getVersion) {
+        currentVer = await window.__TAURI__.app.getVersion();
+      }
+      if (!currentVer) return;
+
+      const resp = await fetch('https://api.github.com/repos/valdr1210/MaterialLauncherV2/releases/latest', {
+        headers: { 'Accept': 'application/vnd.github+json' }
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const latestTag = data?.tag_name || '';
+      if (!latestTag) return;
+
+      if (compareSemver(latestTag, currentVer) > 0) {
+        const t = (k, fb) => (window.I18N ? window.I18N.t(k, fb) : fb);
+        const cleanLatest = latestTag.replace(/^v/i, '');
+        const msg = t('update_available_msg', 'Доступна новая версия: v{version}').replace('{version}', cleanLatest);
+        const btnText = t('update_btn_download', 'Скачать');
+        const targetUrl = data.html_url || 'https://materiallauncher.abrdns.com/#downloads';
+        showSnackbar(msg, 'info', btnText, () => {
+          if (window.electronAPI?.openExternal) {
+            window.electronAPI.openExternal(targetUrl);
+          }
+        }, 12000);
+      }
+    } catch (e) {
+      // Silent fail when offline or rate-limited
+    }
+  }
+
+  setTimeout(checkForLauncherUpdates, 3000);
+
   // 1. Window Controls
   const btnMinimize = document.getElementById('btnMinimize');
   const btnMaximize = document.getElementById('btnMaximize');
@@ -792,17 +851,77 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   const fontSelect = document.getElementById('fontSelect');
+  const btnAddCustomFont = document.getElementById('btnAddCustomFont');
+  const btnRemoveCustomFont = document.getElementById('btnRemoveCustomFont');
+  const customFontFileInput = document.getElementById('customFontFileInput');
+
+  function getCustomFonts() {
+    if (Array.isArray(appConfig?.customFonts) && appConfig.customFonts.length > 0) {
+      return appConfig.customFonts;
+    }
+    try {
+      const raw = localStorage.getItem('launcher_custom_fonts');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function renderCustomFonts() {
+    const fonts = getCustomFonts();
+    let styleEl = document.getElementById('custom-fonts-style');
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'custom-fonts-style';
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = fonts
+      .filter(f => f && f.id && f.dataUrl && /^data:/i.test(f.dataUrl))
+      .map(f => `@font-face { font-family: "CustomFont_${f.id}"; src: url("${f.dataUrl}"); font-display: swap; }`)
+      .join('\n');
+
+    if (fontSelect) {
+      fontSelect.querySelectorAll('option[data-custom-font="1"]').forEach(o => o.remove());
+      fonts.forEach(f => {
+        if (!f || !f.id || !f.name) return;
+        const opt = document.createElement('option');
+        opt.value = `custom:${f.id}`;
+        opt.textContent = `${f.name} (Custom)`;
+        opt.setAttribute('data-custom-font', '1');
+        fontSelect.appendChild(opt);
+      });
+    }
+  }
+
+  function updateRemoveCustomFontBtn(fontKey) {
+    if (btnRemoveCustomFont) {
+      btnRemoveCustomFont.style.display = (typeof fontKey === 'string' && fontKey.startsWith('custom:')) ? 'inline-flex' : 'none';
+    }
+  }
 
   function applyFont(fontKey) {
-    const fontCss = FONT_PRESETS[fontKey] || FONT_PRESETS.default;
+    let fontCss = FONT_PRESETS[fontKey] || FONT_PRESETS.default;
+    if (typeof fontKey === 'string' && fontKey.startsWith('custom:')) {
+      const fid = fontKey.slice('custom:'.length);
+      const exists = getCustomFonts().some(f => f.id === fid);
+      if (exists) {
+        fontCss = `"CustomFont_${fid}", ${FONT_PRESETS.default}`;
+      } else {
+        fontKey = 'default';
+        fontCss = FONT_PRESETS.default;
+      }
+    }
     document.documentElement.style.setProperty('--md-sys-typescale-font', fontCss);
     localStorage.setItem('launcher_font', fontKey);
     if (fontSelect && fontSelect.value !== fontKey) {
       fontSelect.value = fontKey;
     }
+    updateRemoveCustomFontBtn(fontKey);
   }
 
-  // Restore saved font immediately
+  // Restore saved custom fonts & font immediately
+  renderCustomFonts();
   const savedFont = localStorage.getItem('launcher_font') || 'default';
   applyFont(savedFont);
 
@@ -810,6 +929,57 @@ document.addEventListener('DOMContentLoaded', () => {
     const val = e.target.value;
     applyFont(val);
     appConfig.font = val;
+    saveConfig();
+  });
+
+  btnAddCustomFont?.addEventListener('click', () => {
+    customFontFileInput?.click();
+  });
+
+  customFontFileInput?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const t = (k, fb) => (window.I18N ? window.I18N.t(k, fb) : fb);
+    if (file.size > 5 * 1024 * 1024) {
+      showSnackbar(t('app_font_too_large', 'Файл шрифта слишком большой (макс. 5 МБ)'), 'error');
+      customFontFileInput.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result;
+      if (typeof dataUrl !== 'string') return;
+      const cleanName = file.name.replace(/\.(ttf|otf|woff2?)$/i, '').replace(/[_-]+/g, ' ').trim() || 'Custom Font';
+      const id = Date.now().toString(36);
+      const fonts = getCustomFonts();
+      fonts.push({ id, name: cleanName, dataUrl });
+      appConfig.customFonts = fonts;
+      try {
+        localStorage.setItem('launcher_custom_fonts', JSON.stringify(fonts));
+      } catch (err) {}
+      renderCustomFonts();
+      const fontKey = `custom:${id}`;
+      applyFont(fontKey);
+      appConfig.font = fontKey;
+      saveConfig();
+      showSnackbar(`${t('app_font_added', 'Шрифт добавлен')}: ${cleanName}`, 'success');
+      customFontFileInput.value = '';
+    };
+    reader.readAsDataURL(file);
+  });
+
+  btnRemoveCustomFont?.addEventListener('click', () => {
+    const currentKey = fontSelect?.value || '';
+    if (!currentKey.startsWith('custom:')) return;
+    const fid = currentKey.slice('custom:'.length);
+    const fonts = getCustomFonts().filter(f => f.id !== fid);
+    appConfig.customFonts = fonts;
+    try {
+      localStorage.setItem('launcher_custom_fonts', JSON.stringify(fonts));
+    } catch (err) {}
+    renderCustomFonts();
+    applyFont('default');
+    appConfig.font = 'default';
     saveConfig();
   });
 
@@ -1234,6 +1404,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const javaTestStatus = document.getElementById('javaTestStatus');
   const javaMinRamInput = document.getElementById('javaMinRamInput');
   const javaMaxRamInput = document.getElementById('javaMaxRamInput');
+  const btnAutoRam = document.getElementById('btnAutoRam');
+  btnAutoRam?.addEventListener('click', () => {
+    const rec = appConfig.recommendedRamMb || 4096;
+    if (javaMaxRamInput) javaMaxRamInput.value = rec;
+    appConfig.maxRam = rec;
+    saveConfig(true);
+  });
   const javaPermGenInput = document.getElementById('javaPermGenInput');
   const javaWarnMemoryCheck = document.getElementById('javaWarnMemoryCheck');
   const javaArgsInput = document.getElementById('javaArgsInput');
@@ -1573,6 +1750,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (javaMinRamInput) javaMinRamInput.value = appConfig.minRam || 512;
     if (javaMaxRamInput) javaMaxRamInput.value = appConfig.maxRam || 4096;
+    if (btnAutoRam && appConfig.recommendedRamMb) {
+      btnAutoRam.textContent = `Auto (${appConfig.recommendedRamMb} MiB)`;
+    }
     if (javaPermGenInput) javaPermGenInput.value = appConfig.permGen || 128;
     if (javaWarnMemoryCheck) javaWarnMemoryCheck.checked = appConfig.warnLowMemory !== undefined ? appConfig.warnLowMemory : true;
     if (javaArgsInput) javaArgsInput.value = appConfig.jvmArgs || '';
@@ -2572,6 +2752,7 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         applyAccentPalette(accentToApply);
       }
+      renderCustomFonts();
       const fontToApply = appConfig.font || localStorage.getItem('launcher_font') || 'default';
       applyFont(fontToApply);
       applyConfigToUI();
@@ -2843,6 +3024,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnCancelCreateVersion = document.getElementById('btnCancelCreateVersion');
   const btnSubmitCreateVersion = document.getElementById('btnSubmitCreateVersion');
   const cvInstanceNameInput = document.getElementById('cvInstanceNameInput');
+  const cvInstanceDescInput = document.getElementById('cvInstanceDescInput');
 
   // Steps
   const wizardStep1 = document.getElementById('wizardStep1');
@@ -3583,7 +3765,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const isCurrent = inst && item.id === inst.id;
         const card = document.createElement('div');
         card.className = `mod-card version-card-instance ${isCurrent ? 'active-instance' : ''}`;
-        card.setAttribute('title', 'Клик левой кнопкой — выбрать; правой кнопкой — удалить версию');
+        card.setAttribute('title', t('version_card_tooltip', 'Клик левой кнопкой — выбрать; правой кнопкой — удалить версию'));
 
         // Choose appropriate icon for loader
         let loaderIconSvg = '<svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 14l-5-5 1.41-1.41L12 14.17l7.59-7.59L21 8l-9 9z"/></svg>';
@@ -3598,9 +3780,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const modsCount = (item.mods || []).length;
         const providerName = item.modProvider === 'curseforge' ? 'CurseForge' : 'Modrinth';
         const modsLabel = modsCount > 0 ? modsCountTpl.replace('{count}', modsCount) : noModsText;
-        const descText = modsCount > 0 
-          ? descModsTpl.replace('{count}', modsCount) 
-          : descNoModsTpl.replace('{version}', item.gameVersion).replace('{loader}', (item.loader || 'fabric').toUpperCase());
+        const descText = (item.description || '').trim();
 
         const loaderMetaText = (item.loaderVersion && item.loaderVersion !== 'latest')
           ? `${(item.loader || 'fabric').toUpperCase()} ${item.loaderVersion} (${item.gameVersion})`
@@ -3626,7 +3806,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <span class="minimal-instance-badge" style="background: ${modsCount > 0 ? 'rgba(142,192,124,0.15)' : 'rgba(255,255,255,0.06)'}; color: ${modsCount > 0 ? '#8ec07c' : 'var(--md-sys-color-outline)'};">${escapeHtml(modsLabel)}</span>
             </div>
 
-            <p class="mod-description">${escapeHtml(descText)}</p>
+            ${descText ? `<p class="mod-description">${escapeHtml(descText)}</p>` : ''}
           </div>
 
           <div class="version-card-footer">
@@ -3715,6 +3895,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const manageInstanceModsTitle = document.getElementById('manageInstanceModsTitle');
   const manageInstanceModsSubtitle = document.getElementById('manageInstanceModsSubtitle');
   const manageInstanceNameInput = document.getElementById('manageInstanceNameInput');
+  const manageInstanceDescInput = document.getElementById('manageInstanceDescInput');
   const btnSaveInstanceName = document.getElementById('btnSaveInstanceName');
   const btnCloseManageModsModal = document.getElementById('btnCloseManageModsModal');
   const btnSaveManageMods = document.getElementById('btnSaveManageMods');
@@ -4145,6 +4326,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (manageInstanceNameInput) {
       manageInstanceNameInput.value = inst.name || `${(inst.loader || 'fabric').toUpperCase()} ${inst.gameVersion}`;
     }
+    if (manageInstanceDescInput) {
+      manageInstanceDescInput.value = inst.description || '';
+    }
     updateManageModalSummary(inst);
 
     if (manageModSearchInput) {
@@ -4185,6 +4369,9 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       inst.name = newName;
     }
+    if (manageInstanceDescInput) {
+      inst.description = manageInstanceDescInput.value.trim();
+    }
     saveConfig();
     updateInstancesUI();
     updateManageModalSummary(inst);
@@ -4200,6 +4387,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   btnSaveInstanceName?.addEventListener('click', saveCurrentInstanceName);
   manageInstanceNameInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      saveCurrentInstanceName();
+    }
+  });
+  manageInstanceDescInput?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       saveCurrentInstanceName();
@@ -4729,7 +4922,8 @@ document.addEventListener('DOMContentLoaded', () => {
         selectedCvVersion = v.id;
         if (wizardStep1Value) wizardStep1Value.textContent = selectedCvVersion;
         updateLoaderCompatibility();
-        updateWizardDefaultName();
+        if (cvInstanceDescInput) cvInstanceDescInput.value = '';
+    updateWizardDefaultName();
         renderWizardVersions();
         loadWizardLoaderVersions();
         setWizardStep(2);
@@ -5091,6 +5285,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const newInstance = {
       id: 'inst-' + Date.now(),
       name: name,
+      description: (cvInstanceDescInput?.value || '').trim(),
       gameVersion: selectedCvVersion,
       loader: selectedCvLoader,
       loaderVersion: selectedCvLoader === 'vanilla' ? 'latest' : (selectedCvLoaderVersion || 'latest'),

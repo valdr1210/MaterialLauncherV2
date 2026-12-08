@@ -390,5 +390,14 @@
   "font_montserrat": "Montserrat (ジオメトリック)",
   "font_comfortaa": "Comfortaa (丸ゴシック)",
   "font_minecraft": "Minecraft (ドット絵)",
-  "app_typography_title": "フォント"
+  "app_typography_title": "フォント",
+  "version_card_tooltip": "左クリックで選択、右クリックでバージョンを削除",
+  "app_font_add_btn": "フォント追加",
+  "app_font_add_tooltip": "カスタムフォントを読み込む (.ttf, .otf, .woff, .woff2)",
+  "app_font_remove_tooltip": "選択したフォントを削除",
+  "app_font_added": "フォントを追加しました",
+  "app_font_too_large": "フォントファイルが大きすぎます（最大 5 MB）",
+  "update_available_msg": "新しいバージョンが利用可能です: v{version}",
+  "update_btn_download": "ダウンロード",
+  "placeholder_instance_desc": "インスタンスの説明（任意）..."
 }

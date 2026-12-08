@@ -133,6 +133,24 @@ body.maximized .app-container {
   opacity: 0.9;
 }
 
+.titlebar-version {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  color: var(--md-sys-color-on-surface-variant);
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 2px 7px;
+  border-radius: var(--md-sys-shape-corner-full);
+  line-height: 1.2;
+  user-select: none;
+}
+
+[data-theme="light"] .titlebar-version {
+  background-color: rgba(0, 0, 0, 0.05);
+  border-color: rgba(0, 0, 0, 0.06);
+}
+
 .titlebar-controls {
   display: flex;
   align-items: center;
@@ -3495,7 +3513,7 @@ input:checked + .slider:before {
   flex-direction: column;
   gap: 6px;
   padding: 12px 20px;
-  background: var(--md-sys-color-surface-container);
+  background: transparent;
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 

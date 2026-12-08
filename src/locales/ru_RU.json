@@ -390,5 +390,14 @@
   "font_montserrat": "Montserrat (Геометрия)",
   "font_comfortaa": "Comfortaa (Округлый)",
   "font_minecraft": "Minecraft (Пиксельный)",
-  "app_typography_title": "Шрифт"
+  "app_typography_title": "Шрифт",
+  "version_card_tooltip": "Клик левой кнопкой — выбрать; правой кнопкой — удалить версию",
+  "app_font_add_btn": "Свой шрифт",
+  "app_font_add_tooltip": "Загрузить свой шрифт (.ttf, .otf, .woff, .woff2)",
+  "app_font_remove_tooltip": "Удалить выбранный шрифт",
+  "app_font_added": "Шрифт добавлен",
+  "app_font_too_large": "Файл шрифта слишком большой (макс. 5 МБ)",
+  "update_available_msg": "Доступна новая версия: v{version}",
+  "update_btn_download": "Скачать",
+  "placeholder_instance_desc": "Описание сборки (необязательно)..."
 }

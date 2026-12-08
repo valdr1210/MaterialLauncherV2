@@ -390,5 +390,14 @@
   "font_montserrat": "Montserrat (Géométrique)",
   "font_comfortaa": "Comfortaa (Arrondie)",
   "font_minecraft": "Minecraft (Pixel)",
-  "app_typography_title": "Police"
+  "app_typography_title": "Police",
+  "version_card_tooltip": "Clic gauche pour sélectionner ; clic droit pour supprimer",
+  "app_font_add_btn": "Ajouter",
+  "app_font_add_tooltip": "Charger une police personnalisée (.ttf, .otf, .woff, .woff2)",
+  "app_font_remove_tooltip": "Supprimer la police sélectionnée",
+  "app_font_added": "Police ajoutée",
+  "app_font_too_large": "Fichier de police trop volumineux (max 5 Mo)",
+  "update_available_msg": "Nouvelle version disponible : v{version}",
+  "update_btn_download": "Télécharger",
+  "placeholder_instance_desc": "Description de l'instance (facultatif)..."
 }

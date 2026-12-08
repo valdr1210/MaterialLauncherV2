@@ -4,6 +4,67 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub fn get_system_ram_mb() -> u64 {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+        unsafe {
+            let mut mem: MEMORYSTATUSEX = std::mem::zeroed();
+            mem.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+            if GlobalMemoryStatusEx(&mut mem) != 0 && mem.ullTotalPhys > 0 {
+                return mem.ullTotalPhys / (1024 * 1024);
+            }
+        }
+        8192
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(content) = fs::read_to_string("/proc/meminfo") {
+            for line in content.lines() {
+                if let Some(rest) = line.strip_prefix("MemTotal:") {
+                    if let Some(kb_str) = rest.split_whitespace().next() {
+                        if let Ok(kb) = kb_str.parse::<u64>() {
+                            return kb / 1024;
+                        }
+                    }
+                }
+            }
+        }
+        8192
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(out) = std::process::Command::new("sysctl").args(["-n", "hw.memsize"]).output() {
+            if let Ok(s) = String::from_utf8(out.stdout) {
+                if let Ok(bytes) = s.trim().parse::<u64>() {
+                    return bytes / (1024 * 1024);
+                }
+            }
+        }
+        8192
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    {
+        8192
+    }
+}
+
+pub fn recommended_max_ram_mb(total_mb: u64) -> u64 {
+    if total_mb <= 4608 {
+        2048
+    } else if total_mb <= 9216 {
+        4096
+    } else if total_mb <= 13312 {
+        6144
+    } else if total_mb <= 18432 {
+        8192
+    } else if total_mb <= 26624 {
+        10240
+    } else {
+        12288
+    }
+}
+
 pub fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -267,6 +328,9 @@ pub fn load_config() -> Value {
             .and_then(|s| serde_json::from_str(&s).ok());
     }
 
+    let total_ram_mb = get_system_ram_mb();
+    let rec_ram_mb = recommended_max_ram_mb(total_ram_mb);
+
     let mut cfg = cfg.unwrap_or_else(|| {
         json!({
             "accounts": [{
@@ -289,7 +353,7 @@ pub fn load_config() -> Value {
             "manualJavaPath": "",
             "skipJavaCheck": false,
             "minRam": 512,
-            "maxRam": 4096,
+            "maxRam": rec_ram_mb,
             "permGen": 128,
             "jvmArgs": "",
             "theme": "dark",
@@ -336,6 +400,9 @@ pub fn load_config() -> Value {
     if !cfg_path.exists() {
         let _ = save_config(&cfg);
     }
+
+    cfg["systemRamMb"] = json!(total_ram_mb);
+    cfg["recommendedRamMb"] = json!(rec_ram_mb);
 
     cfg
 }
