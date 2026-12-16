@@ -1,0 +1,105 @@
+name: Update Website on Release
+
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.6.1). Leave empty for latest release.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  update-gh-pages:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout gh-pages
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update version and release links
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_VER: ${{ github.event.inputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          node -e '
+            const fs = require("fs");
+
+            async function main() {
+              let tag = process.env.EVENT_TAG || process.env.INPUT_VER || "";
+              let release = null;
+
+              const apiUrl = tag
+                ? `https://api.github.com/repos/${process.env.REPO}/releases/tags/${tag.startsWith("v") ? tag : "v" + tag}`
+                : `https://api.github.com/repos/${process.env.REPO}/releases/latest`;
+
+              const res = await fetch(apiUrl, {
+                headers: {
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": `Bearer ${process.env.GH_TOKEN}`,
+                  "User-Agent": "github-actions"
+                }
+              });
+
+              if (res.ok) {
+                release = await res.json();
+                tag = release.tag_name || tag;
+              }
+
+              if (!tag) {
+                throw new Error("Could not determine release tag");
+              }
+
+              const ver = tag.replace(/^v/i, "");
+              console.log(`Updating site to v${ver} (tag: ${tag})`);
+
+              for (const file of ["index.html", "i18n.js", "app.js"]) {
+                if (!fs.existsSync(file)) continue;
+                let text = fs.readFileSync(file, "utf8");
+                text = text
+                  .replace(/releases\/download\/v\d+\.\d+\.\d+\//g, `releases/download/${tag}/`)
+                  .replace(/releases\/tag\/v\d+\.\d+\.\d+/g, `releases/tag/${tag}`)
+                  .replace(/Material\.Launcher-Setup-\d+\.\d+\.\d+\.exe/g, `Material.Launcher-Setup-${ver}.exe`)
+                  .replace(/Material\.Launcher-\d+\.\d+\.\d+-/g, `Material.Launcher-${ver}-`)
+                  .replace(/Material\.Launcher-\d+\.\d+\.\d+\.msi/g, `Material.Launcher-${ver}.msi`)
+                  .replace(/brand-version">v\d+\.\d+\.\d+</g, `brand-version">v${ver}<`)
+                  .replace(/(Version|Версия|Versión|Versão|版本|バージョン)\s+\d+\.\d+\.\d+/g, `$1 ${ver}`)
+                  .replace(/(\?v=)\d+\.\d+\.\d+/g, `$1${ver}`);
+                fs.writeFileSync(file, text, "utf8");
+              }
+
+              if (release && Array.isArray(release.assets) && fs.existsSync("index.html")) {
+                let html = fs.readFileSync("index.html", "utf8");
+                for (const asset of release.assets) {
+                  if (!asset.name || !asset.size) continue;
+                  const mb = (asset.size / (1024 * 1024)).toFixed(2) + " MB";
+                  const escName = asset.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+                  const cardRe = new RegExp(`(${escName}[\\s\\S]*?<span class="dc-size">)[^<]*(<\\/span>)`, "i");
+                  html = html.replace(cardRe, `$1${mb}$2`);
+                }
+                fs.writeFileSync("index.html", html, "utf8");
+              }
+            }
+
+            main().catch((err) => { console.error(err); process.exit(1); });
+          '
+
+      - name: Commit and push gh-pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html i18n.js app.js
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore(site): auto-update site to latest release"
+            git push origin gh-pages
+          fi
