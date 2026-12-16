@@ -245,4 +245,109 @@
   applyTransform(currentProgress, glowProgress);
   window.addEventListener('scroll', () => onScrollOrResize(false), { passive: true });
   window.addEventListener('resize', () => onScrollOrResize(true), { passive: true });
+
+  // Auto-sync latest GitHub release (with 15-minute localStorage cache)
+  const RELEASE_API = 'https://api.github.com/repos/valdr1210/MaterialLauncherV2/releases/latest';
+  const CACHE_KEY = 'ml_latest_release_v1';
+  const CACHE_TTL = 15 * 60 * 1000;
+  let latestVersion = null;
+
+  function formatMb(bytes) {
+    if (!bytes || typeof bytes !== 'number') return null;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function applyHeroBadgeVersion() {
+    if (!latestVersion) return;
+    const badge = document.querySelector('[data-i18n="hero_badge"]');
+    if (badge) {
+      badge.textContent = badge.textContent.replace(/\d+\.\d+\.\d+/, latestVersion);
+    }
+  }
+
+  function applyReleaseData(release) {
+    if (!release || !release.tag_name) return;
+    const tag = release.tag_name;
+    const ver = tag.replace(/^v/i, '');
+    latestVersion = ver;
+
+    const brandVer = document.querySelector('.brand-version');
+    if (brandVer) brandVer.textContent = `v${ver}`;
+    applyHeroBadgeVersion();
+
+    const footerReleaseLink = document.querySelector('a[href*="/releases/tag/"]');
+    if (footerReleaseLink && release.html_url) {
+      footerReleaseLink.href = release.html_url;
+    }
+
+    const assets = Array.isArray(release.assets) ? release.assets : [];
+    const findAsset = (re) => assets.find((a) => a && typeof a.name === 'string' && re.test(a.name));
+
+    const winSetup = findAsset(/Setup-.*\.exe$/i);
+    const linuxAppImage = findAsset(/\.AppImage$/i);
+    PRIMARY_ASSETS.windows.url = winSetup?.browser_download_url
+      || `https://github.com/valdr1210/MaterialLauncherV2/releases/download/${tag}/Material.Launcher-Setup-${ver}.exe`;
+    PRIMARY_ASSETS.linux.url = linuxAppImage?.browser_download_url
+      || `https://github.com/valdr1210/MaterialLauncherV2/releases/download/${tag}/Material.Launcher-${ver}-x86_64.AppImage`;
+    updatePrimaryDownloadLabel();
+
+    const cardMatchers = [
+      { cardRe: /Setup-.*\.exe$/i, assetRe: /Setup-.*\.exe$/i },
+      { cardRe: /-portable\.exe$/i, assetRe: /-portable\.exe$/i },
+      { cardRe: /\.msi$/i, assetRe: /\.msi$/i },
+      { cardRe: /\.AppImage$/i, assetRe: /\.AppImage$/i },
+      { cardRe: /\.deb$/i, assetRe: /\.deb$/i },
+      { cardRe: /\.rpm$/i, assetRe: /\.rpm$/i },
+      { cardRe: /\.tar\.gz$/i, assetRe: /\.tar\.gz$/i }
+    ];
+
+    document.querySelectorAll('.download-card').forEach((card) => {
+      const href = card.getAttribute('href') || '';
+      const matcher = cardMatchers.find((m) => m.cardRe.test(href));
+      if (!matcher) return;
+      const matched = findAsset(matcher.assetRe);
+      if (matched?.browser_download_url) {
+        card.href = matched.browser_download_url;
+        const sizeEl = card.querySelector('.dc-size');
+        const sizeText = formatMb(matched.size);
+        if (sizeEl && sizeText) sizeEl.textContent = sizeText;
+      } else {
+        card.href = href.replace(/\/v\d+\.\d+\.\d+\//, `/${tag}/`).replace(/\d+\.\d+\.\d+/g, ver);
+      }
+    });
+  }
+
+  window.addEventListener('ml:langchange', applyHeroBadgeVersion);
+
+  async function syncLatestRelease() {
+    try {
+      const cachedRaw = localStorage.getItem(CACHE_KEY);
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (cached && cached.ts && (Date.now() - cached.ts) < CACHE_TTL && cached.data) {
+          applyReleaseData(cached.data);
+          return;
+        }
+      }
+    } catch {
+      // Ignore storage/parse errors
+    }
+
+    try {
+      const res = await fetch(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' } });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || !data.tag_name) return;
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+      } catch {
+        // Ignore quota errors
+      }
+      applyReleaseData(data);
+    } catch {
+      // Network offline or rate-limited: keep static fallback links
+    }
+  }
+
+  void syncLatestRelease();
 })();
