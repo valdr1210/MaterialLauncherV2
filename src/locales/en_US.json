@@ -219,6 +219,7 @@
   "btn_done": "Done",
   "toast_downloading_mod": "Downloading mod...",
   "toast_mod_downloaded": "Mod downloaded into instance",
+  "toast_mod_with_deps": "Mod downloaded (+ dependencies: {deps})",
   "toast_downloading_mods": "Downloading all mods to instance folder...",
   "toast_mods_downloaded_all": "All instance mods downloaded",
   "btn_download_all": "Download All",

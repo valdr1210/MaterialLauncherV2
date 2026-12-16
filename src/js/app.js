@@ -1364,7 +1364,7 @@ document.addEventListener('DOMContentLoaded', () => {
     permGen: 128,
     warnLowMemory: true,
     jvmArgs: '',
-    language: 'ru_RU',
+    language: localStorage.getItem('launcher_language') || window.I18N?.detectSystemLocale?.() || 'en_US',
     theme: 'dark',
     accentColor: 'lavender',
     font: 'default',
@@ -2759,7 +2759,8 @@ document.addEventListener('DOMContentLoaded', () => {
       applyFont(fontToApply);
       applyConfigToUI();
       if (window.I18N) {
-        const langToUse = cfg?.language || appConfig.language || localStorage.getItem('launcher_language') || 'ru_RU';
+        const langToUse = cfg?.language || localStorage.getItem('launcher_language') || window.I18N.detectSystemLocale?.() || appConfig.language || 'en_US';
+        appConfig.language = langToUse;
         window.I18N.setLanguage(langToUse).then(() => {
           renderLanguagesGrid();
           updateSidebarProfile();
@@ -4215,10 +4216,31 @@ document.addEventListener('DOMContentLoaded', () => {
         if (res?.success) {
           newMod.fileName = res.fileName;
           newMod.fileSize = res.fileSize;
+          const addedDeps = Array.isArray(res.dependencies) ? res.dependencies : [];
+          for (const dep of addedDeps) {
+            const exists = inst.mods.some(m =>
+              m.id === dep.id
+              || (dep.slug && m.slug === dep.slug)
+              || (dep.cfId && m.cfId === dep.cfId)
+            );
+            if (!exists) {
+              inst.mods.push(dep);
+            }
+          }
           saveConfig();
           renderInstalledModsInModal(inst);
+          updateManageModalSummary(inst);
           updateInstancesUI();
-          showSnackbar(`${t('toast_mod_downloaded', 'Мод скачан в сборку')}: ${newMod.fileName || newMod.title}`, 'success');
+          if (addedDeps.length > 0) {
+            const depNames = addedDeps.map(d => d.title || d.slug || d.id).slice(0, 3).join(', ');
+            const suffix = addedDeps.length > 3 ? ` (+${addedDeps.length - 3})` : '';
+            showSnackbar(
+              t('toast_mod_with_deps', 'Мод скачан (+ зависимости: {deps})').replace('{deps}', `${depNames}${suffix}`),
+              'success'
+            );
+          } else {
+            showSnackbar(`${t('toast_mod_downloaded', 'Мод скачан в сборку')}: ${newMod.fileName || newMod.title}`, 'success');
+          }
         } else {
           showSnackbar((window.I18N ? window.I18N.t('toast_download_error', 'Ошибка скачивания: {error}') : 'Ошибка скачивания: {error}').replace('{error}', res.error || 'Не удалось загрузить файл'), 'error');
           renderInstalledModsInModal(inst);

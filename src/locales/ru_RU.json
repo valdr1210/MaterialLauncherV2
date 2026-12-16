@@ -219,6 +219,7 @@
   "btn_done": "Готово",
   "toast_downloading_mod": "Скачивание мода...",
   "toast_mod_downloaded": "Мод скачан в сборку",
+  "toast_mod_with_deps": "Мод скачан (+ зависимости: {deps})",
   "toast_downloading_mods": "Скачивание всех модов в папку сборки...",
   "toast_mods_downloaded_all": "Скачаны все моды сборки",
   "btn_download_all": "Скачать всё",

@@ -11,7 +11,25 @@
     { code: 'ja_JP', name: 'Japanese', nativeName: '日本語', flag: '🇯🇵' }
   ];
 
-  let currentLang = localStorage.getItem('launcher_language') || 'ru_RU';
+  function detectSystemLocale() {
+    const candidates = Array.isArray(navigator.languages) && navigator.languages.length > 0
+      ? navigator.languages
+      : [navigator.language];
+
+    for (const raw of candidates) {
+      if (!raw || typeof raw !== 'string') continue;
+      const normalized = raw.trim().toLowerCase().replace('_', '-');
+      const exact = SUPPORTED_LOCALES.find(l => l.code.toLowerCase().replace('_', '-') === normalized);
+      if (exact) return exact.code;
+      const base = normalized.split('-')[0];
+      const byBase = SUPPORTED_LOCALES.find(l => l.code.toLowerCase().startsWith(`${base}_`));
+      if (byBase) return byBase.code;
+    }
+
+    return 'en_US';
+  }
+
+  let currentLang = localStorage.getItem('launcher_language') || detectSystemLocale();
   let currentTranslations = {};
 
   async function fetchLocaleData(code) {
@@ -74,7 +92,9 @@
   }
 
   async function setLanguage(code) {
-    const target = SUPPORTED_LOCALES.find(l => l.code === code) || SUPPORTED_LOCALES[0];
+    const target = SUPPORTED_LOCALES.find(l => l.code === code)
+      || SUPPORTED_LOCALES.find(l => l.code === 'en_US')
+      || SUPPORTED_LOCALES[0];
     const data = await fetchLocaleData(target.code);
     if (data) {
       currentLang = target.code;
@@ -90,6 +110,7 @@
     SUPPORTED_LOCALES,
     get currentLanguage() { return currentLang; },
     get translations() { return currentTranslations; },
+    detectSystemLocale,
     t,
     setLanguage,
     applyTranslations,

@@ -467,6 +467,15 @@ pub async fn download_mod_file(
                         .and_then(|arr| arr.iter().find(|x| x.get("algo").and_then(|a| a.as_u64()) == Some(1)))
                         .and_then(|x| x.get("value").and_then(|v| v.as_str()));
 
+                    let mut installed_deps = Vec::new();
+                    if let Some(deps) = cf_file.get("dependencies").and_then(|v| v.as_array()) {
+                        if !deps.is_empty() {
+                            let mut visited = HashSet::new();
+                            visited.insert(format!("cf-{}", cf_id));
+                            installed_deps = resolve_curseforge_dependencies(instance_id, deps, &gv, &loader, &mut visited).await;
+                        }
+                    }
+
                     if dest_path.exists() && fs::metadata(&dest_path).map(|m| m.len() == file_size && file_size > 0).unwrap_or(false) {
                         update_mod_in_config(
                             instance_id,
@@ -481,7 +490,8 @@ pub async fn download_mod_file(
                             "success": true,
                             "fileName": safe_filename,
                             "fileSize": file_size,
-                            "cached": true
+                            "cached": true,
+                            "dependencies": installed_deps
                         }));
                     }
 
@@ -501,7 +511,8 @@ pub async fn download_mod_file(
                     return Ok(json!({
                         "success": true,
                         "fileName": safe_filename,
-                        "fileSize": final_size
+                        "fileSize": final_size,
+                        "dependencies": installed_deps
                     }));
                 }
             }
@@ -544,15 +555,24 @@ pub async fn download_mod_file(
                 ("fileUrl", json!(file_url)),
             ],
         );
+        let mut installed_deps = Vec::new();
+        if let Some(deps) = version_data.get("dependencies").and_then(|v| v.as_array()) {
+            if !deps.is_empty() {
+                let mut visited = HashSet::new();
+                visited.insert(project_id.to_string());
+                installed_deps = resolve_mod_dependencies(instance_id, deps, &gv, &loader, &mut visited).await;
+            }
+        }
         return Ok(json!({
             "success": true,
             "fileName": safe_filename,
             "fileSize": file_size,
-            "cached": true
+            "cached": true,
+            "dependencies": installed_deps
         }));
     }
 
-    let downloaded_size = stream_download_to_file(file_url, &dest_path, sha1).await?;
+    let downloaded_size = stream_download_to_file(&file_url, &dest_path, sha1).await?;
     let final_size = if file_size > 0 { file_size } else { downloaded_size };
     update_mod_in_config(
         instance_id,
@@ -565,18 +585,180 @@ pub async fn download_mod_file(
         ],
     );
 
+    let mut installed_deps = Vec::new();
     if let Some(deps) = version_data.get("dependencies").and_then(|v| v.as_array()) {
         if !deps.is_empty() {
             let mut visited = HashSet::new();
-            resolve_mod_dependencies(instance_id, deps, &gv, &loader, &mut visited).await;
+            visited.insert(project_id.to_string());
+            installed_deps = resolve_mod_dependencies(instance_id, deps, &gv, &loader, &mut visited).await;
         }
     }
 
     Ok(json!({
         "success": true,
         "fileName": safe_filename,
-        "fileSize": final_size
+        "fileSize": final_size,
+        "dependencies": installed_deps
     }))
+}
+
+fn is_mod_in_instance(instance_id: &str, mod_id: &str, slug: Option<&str>, cf_id: Option<u64>) -> bool {
+    let cfg = load_config();
+    cfg.get("instances")
+        .and_then(|v| v.as_array())
+        .and_then(|arr| arr.iter().find(|i| i.get("id").and_then(|v| v.as_str()) == Some(instance_id)))
+        .and_then(|i| i.get("mods"))
+        .and_then(|m| m.as_array())
+        .map(|mods| {
+            mods.iter().any(|m| {
+                let mid = m.get("id").and_then(|v| v.as_str());
+                let mslug = m.get("slug").and_then(|v| v.as_str());
+                let mcf = m.get("cfId").and_then(|v| v.as_u64());
+                mid == Some(mod_id)
+                    || mslug == Some(mod_id)
+                    || slug.map_or(false, |s| mid == Some(s) || mslug == Some(s))
+                    || cf_id.map_or(false, |c| mcf == Some(c))
+            })
+        })
+        .unwrap_or(false)
+}
+
+fn append_mod_to_instance_config(instance_id: &str, mod_entry: &Value) {
+    let mut cfg = load_config();
+    if let Some(instances) = cfg.get_mut("instances").and_then(|v| v.as_array_mut()) {
+        if let Some(inst) = instances.iter_mut().find(|i| i.get("id").and_then(|v| v.as_str()) == Some(instance_id)) {
+            if let Some(mods) = inst.get_mut("mods").and_then(|v| v.as_array_mut()) {
+                mods.push(mod_entry.clone());
+                let _ = save_config(&cfg);
+            }
+        }
+    }
+}
+
+fn resolve_curseforge_dependencies<'a>(
+    instance_id: &'a str,
+    dependencies: &'a [Value],
+    game_version: &'a str,
+    loader: &'a str,
+    visited: &'a mut HashSet<String>,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Vec<Value>> + Send + 'a>> {
+    Box::pin(async move {
+        let mut installed = Vec::new();
+        let client = http_client(10);
+        for dep in dependencies {
+            // CurseForge relationType 3 = RequiredDependency
+            if dep.get("relationType").and_then(|v| v.as_u64()) != Some(3) {
+                continue;
+            }
+            let Some(dep_cf_id) = dep.get("modId").and_then(|v| v.as_u64()) else {
+                continue;
+            };
+            let key = format!("cf-{}", dep_cf_id);
+            if !visited.insert(key.clone()) {
+                continue;
+            }
+            if is_mod_in_instance(instance_id, &key, None, Some(dep_cf_id)) {
+                continue;
+            }
+
+            let mod_url = format!("https://api.curseforge.com/v1/mods/{}", dep_cf_id);
+            let Ok(resp) = client.get(&mod_url).header("x-api-key", CURSEFORGE_API_KEY).send().await else {
+                continue;
+            };
+            let Ok(body) = resp.json::<Value>().await else { continue };
+            let Some(mdata) = body.get("data") else { continue };
+            let slug = mdata.get("slug").and_then(|v| v.as_str()).unwrap_or(&key);
+            if is_mod_in_instance(instance_id, &key, Some(slug), Some(dep_cf_id)) {
+                continue;
+            }
+
+            let Some(cf_file) = resolve_curseforge_file(dep_cf_id, game_version, loader).await else {
+                continue;
+            };
+            let raw_fname = cf_file.get("fileName").and_then(|v| v.as_str()).unwrap_or("dep.jar");
+            let safe_fname = Path::new(raw_fname)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("dep.jar")
+                .to_string();
+            let file_id = cf_file.get("id").and_then(|v| v.as_u64()).unwrap_or(0);
+            let fallback_url = if file_id > 0 {
+                format!(
+                    "https://edge.forgecdn.net/files/{}/{}/{}",
+                    file_id / 1000,
+                    file_id % 1000,
+                    urlencoding::encode(&safe_fname)
+                )
+            } else {
+                String::new()
+            };
+            let furl = cf_file
+                .get("downloadUrl")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+                .map(|s| s.to_string())
+                .unwrap_or(fallback_url);
+            if furl.is_empty() {
+                continue;
+            }
+            let fsize = cf_file.get("fileLength").and_then(|v| v.as_u64()).unwrap_or(0);
+            let sha1 = cf_file
+                .get("hashes")
+                .and_then(|h| h.as_array())
+                .and_then(|arr| arr.iter().find(|x| x.get("algo").and_then(|a| a.as_u64()) == Some(1)))
+                .and_then(|x| x.get("value").and_then(|v| v.as_str()));
+
+            let Ok(mods_dir) = get_instance_mods_dir(instance_id) else { continue };
+            let dest = mods_dir.join(&safe_fname);
+            let dl_res = if dest.exists() && fs::metadata(&dest).map(|m| m.len() == fsize && fsize > 0).unwrap_or(false) {
+                Ok(fsize)
+            } else {
+                stream_download_to_file(&furl, &dest, sha1).await
+            };
+
+            if let Ok(actual_size) = dl_res {
+                let final_size = if fsize > 0 { fsize } else { actual_size };
+                let author = mdata
+                    .get("authors")
+                    .and_then(|a| a.as_array())
+                    .and_then(|a| a.first())
+                    .and_then(|a| a.get("name"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let icon_url = mdata
+                    .get("logo")
+                    .and_then(|l| l.get("thumbnailUrl").or_else(|| l.get("url")))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let now = now_ms();
+                let dep_mod = json!({
+                    "id": key,
+                    "cfId": dep_cf_id,
+                    "provider": "curseforge",
+                    "slug": slug,
+                    "title": mdata.get("name").cloned().unwrap_or(json!(key)),
+                    "description": mdata.get("summary").cloned().unwrap_or(json!("Обязательная зависимость")),
+                    "author": author,
+                    "icon_url": icon_url,
+                    "loaders": [loader],
+                    "fileName": safe_fname,
+                    "fileSize": final_size,
+                    "fileUrl": furl,
+                    "installedAt": now,
+                    "downloadedAt": now,
+                    "isDependency": true
+                });
+                append_mod_to_instance_config(instance_id, &dep_mod);
+                installed.push(dep_mod);
+
+                if let Some(sub_deps) = cf_file.get("dependencies").and_then(|v| v.as_array()) {
+                    let sub = resolve_curseforge_dependencies(instance_id, sub_deps, game_version, loader, visited).await;
+                    installed.extend(sub);
+                }
+            }
+        }
+        installed
+    })
 }
 
 fn resolve_mod_dependencies<'a>(
@@ -585,8 +767,9 @@ fn resolve_mod_dependencies<'a>(
     game_version: &'a str,
     loader: &'a str,
     visited: &'a mut HashSet<String>,
-) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Vec<Value>> + Send + 'a>> {
     Box::pin(async move {
+        let mut installed = Vec::new();
         let client = http_client(10);
         for dep in dependencies {
             if dep.get("dependency_type").and_then(|v| v.as_str()) != Some("required") {
@@ -598,46 +781,16 @@ fn resolve_mod_dependencies<'a>(
             if !visited.insert(proj_id.to_string()) {
                 continue;
             }
-
-            let mut cfg = load_config();
-            let already = cfg
-                .get("instances")
-                .and_then(|v| v.as_array())
-                .and_then(|arr| arr.iter().find(|i| i.get("id").and_then(|v| v.as_str()) == Some(instance_id)))
-                .and_then(|i| i.get("mods"))
-                .and_then(|m| m.as_array())
-                .map(|mods| {
-                    mods.iter().any(|m| {
-                        m.get("id").and_then(|v| v.as_str()) == Some(proj_id)
-                            || m.get("slug").and_then(|v| v.as_str()) == Some(proj_id)
-                    })
-                })
-                .unwrap_or(false);
-            if already {
+            if is_mod_in_instance(instance_id, proj_id, None, None) {
                 continue;
             }
 
             let proj_url = format!("https://api.modrinth.com/v2/project/{}", urlencoding::encode(proj_id));
             let Ok(resp) = client.get(&proj_url).send().await else { continue };
             let Ok(pdata) = resp.json::<Value>().await else { continue };
-
-            let mut dep_mod = json!({
-                "id": pdata.get("id").cloned().unwrap_or(json!(proj_id)),
-                "slug": pdata.get("slug").cloned().unwrap_or(json!(proj_id)),
-                "title": pdata.get("title").cloned().unwrap_or(json!(proj_id)),
-                "description": pdata.get("description").cloned().unwrap_or(json!("Обязательная зависимость")),
-                "author": pdata.get("author").cloned().unwrap_or(json!("")),
-                "icon_url": pdata.get("icon_url").cloned().unwrap_or(json!("")),
-                "isDependency": true
-            });
-
-            if let Some(instances) = cfg.get_mut("instances").and_then(|v| v.as_array_mut()) {
-                if let Some(inst) = instances.iter_mut().find(|i| i.get("id").and_then(|v| v.as_str()) == Some(instance_id)) {
-                    if let Some(mods) = inst.get_mut("mods").and_then(|v| v.as_array_mut()) {
-                        mods.push(dep_mod.clone());
-                        let _ = save_config(&cfg);
-                    }
-                }
+            let slug = pdata.get("slug").and_then(|v| v.as_str());
+            if is_mod_in_instance(instance_id, proj_id, slug, None) {
+                continue;
             }
 
             if let Some(vdata) = resolve_modrinth_version(proj_id, game_version, loader).await {
@@ -648,26 +801,46 @@ fn resolve_mod_dependencies<'a>(
                             .find(|f| f.get("primary").and_then(|v| v.as_bool()) == Some(true))
                             .unwrap_or(&files[0]);
                         let fname = finfo.get("filename").and_then(|v| v.as_str()).unwrap_or("dep.jar");
+                        let safe_fname = Path::new(fname)
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("dep.jar")
+                            .to_string();
                         let furl = finfo.get("url").and_then(|v| v.as_str()).unwrap_or("");
                         let fsize = finfo.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
                         let sha1 = finfo.pointer("/hashes/sha1").and_then(|v| v.as_str());
                         if let Ok(mods_dir) = get_instance_mods_dir(instance_id) {
-                            let dest = mods_dir.join(Path::new(fname).file_name().unwrap_or_default());
-                            if stream_download_to_file(furl, &dest, sha1).await.is_ok() {
-                                dep_mod["fileName"] = json!(fname);
-                                dep_mod["fileSize"] = json!(fsize);
-                                dep_mod["fileUrl"] = json!(furl);
-                                update_mod_in_config(
-                                    instance_id,
-                                    proj_id,
-                                    &[
-                                        ("fileName", json!(fname)),
-                                        ("fileSize", json!(fsize)),
-                                        ("fileUrl", json!(furl)),
-                                    ],
-                                );
+                            let dest = mods_dir.join(&safe_fname);
+                            let dl_res = if dest.exists() && fs::metadata(&dest).map(|m| m.len() == fsize && fsize > 0).unwrap_or(false) {
+                                Ok(fsize)
+                            } else {
+                                stream_download_to_file(furl, &dest, sha1).await
+                            };
+                            if let Ok(actual_size) = dl_res {
+                                let final_size = if fsize > 0 { fsize } else { actual_size };
+                                let now = now_ms();
+                                let dep_mod = json!({
+                                    "id": pdata.get("id").cloned().unwrap_or(json!(proj_id)),
+                                    "provider": "modrinth",
+                                    "slug": pdata.get("slug").cloned().unwrap_or(json!(proj_id)),
+                                    "title": pdata.get("title").cloned().unwrap_or(json!(proj_id)),
+                                    "description": pdata.get("description").cloned().unwrap_or(json!("Обязательная зависимость")),
+                                    "author": pdata.get("author").cloned().unwrap_or(json!("")),
+                                    "icon_url": pdata.get("icon_url").cloned().unwrap_or(json!("")),
+                                    "loaders": [loader],
+                                    "fileName": safe_fname,
+                                    "fileSize": final_size,
+                                    "fileUrl": furl,
+                                    "installedAt": now,
+                                    "downloadedAt": now,
+                                    "isDependency": true
+                                });
+                                append_mod_to_instance_config(instance_id, &dep_mod);
+                                installed.push(dep_mod);
+
                                 if let Some(sub_deps) = vdata.get("dependencies").and_then(|v| v.as_array()) {
-                                    resolve_mod_dependencies(instance_id, sub_deps, game_version, loader, visited).await;
+                                    let sub = resolve_mod_dependencies(instance_id, sub_deps, game_version, loader, visited).await;
+                                    installed.extend(sub);
                                 }
                             }
                         }
@@ -675,6 +848,7 @@ fn resolve_mod_dependencies<'a>(
                 }
             }
         }
+        installed
     })
 }
 
