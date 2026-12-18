@@ -1084,3 +1084,19 @@ main {
   flex-shrink: 0;
   color: #5ec64d;
 }
+
+[data-theme="light"] .footer-links a.millida-rating-btn {
+  background: rgba(46, 139, 36, 0.12);
+  border-color: rgba(46, 139, 36, 0.35);
+  color: #1b6e13;
+}
+
+[data-theme="light"] .footer-links a.millida-rating-btn:hover {
+  background: rgba(46, 139, 36, 0.2);
+  border-color: rgba(46, 139, 36, 0.55);
+  color: #14540e;
+}
+
+[data-theme="light"] .footer-links a.millida-rating-btn svg {
+  color: #238619;
+}
