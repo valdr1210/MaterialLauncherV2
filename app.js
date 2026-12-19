@@ -3,11 +3,11 @@
 
   const PRIMARY_ASSETS = {
     windows: {
-      url: `${RELEASE_BASE}/Material.Launcher-Setup-1.6.1.exe`,
+      url: `${RELEASE_BASE}/Material.Launcher-Setup-1.6.2.exe`,
       key: 'btn_dl_win'
     },
     linux: {
-      url: `${RELEASE_BASE}/Material.Launcher-1.6.1-x86_64.AppImage`,
+      url: `${RELEASE_BASE}/Material.Launcher-1.6.2-x86_64.AppImage`,
       key: 'btn_dl_linux'
     }
   };
