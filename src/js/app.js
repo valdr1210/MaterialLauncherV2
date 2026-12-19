@@ -1550,7 +1550,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <span class="language-flag">${loc.flag}</span>
         <div class="language-info">
           <span class="language-native-name">${loc.nativeName}</span>
-          <span class="language-code">${loc.name} (${loc.code})</span>
+          <span class="language-code">${loc.name}</span>
         </div>
       `;
 

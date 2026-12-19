@@ -9,7 +9,7 @@
     },
     {
       code: 'en_US',
-      name: 'English (US)',
+      name: 'English',
       nativeName: 'English',
       flag: '<svg viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" fill="#fff"/><g fill="#B22234"><rect width="28" height="2.86"/><rect y="5.71" width="28" height="2.86"/><rect y="11.43" width="28" height="2.86"/><rect y="17.14" width="28" height="2.86"/></g><rect width="12.5" height="11.43" fill="#3C3B6E"/><g fill="#fff"><circle cx="3" cy="2.8" r="0.8"/><circle cx="6.2" cy="2.8" r="0.8"/><circle cx="9.4" cy="2.8" r="0.8"/><circle cx="4.6" cy="5.7" r="0.8"/><circle cx="7.8" cy="5.7" r="0.8"/><circle cx="3" cy="8.6" r="0.8"/><circle cx="6.2" cy="8.6" r="0.8"/><circle cx="9.4" cy="8.6" r="0.8"/></g></svg>'
     },
@@ -39,7 +39,7 @@
     },
     {
       code: 'pt_BR',
-      name: 'Portuguese (Brazil)',
+      name: 'Portuguese',
       nativeName: 'Português (Brasil)',
       flag: '<svg viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" fill="#009C3B"/><polygon points="14,2.5 25,10 14,17.5 3,10" fill="#FFDF00"/><circle cx="14" cy="10" r="4.2" fill="#002776"/><path d="M10.1,9.5 Q14,8.2 17.9,10.5" stroke="#fff" stroke-width="0.9" fill="none"/></svg>'
     },
