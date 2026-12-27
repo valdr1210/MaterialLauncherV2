@@ -400,5 +400,22 @@
   "app_font_too_large": "Файл шрифта слишком большой (макс. 5 МБ)",
   "update_available_msg": "Доступна новая версия: v{version}",
   "update_btn_download": "Скачать",
-  "placeholder_instance_desc": "Описание сборки (необязательно)..."
+  "placeholder_instance_desc": "Описание сборки (необязательно)...",
+  "stats_btn": "Статистика",
+  "stats_title": "Статистика игры",
+  "stats_total_time": "Всего в игре",
+  "stats_launches": "Запусков",
+  "stats_last_played": "Последний запуск",
+  "stats_by_instance": "По сборкам и версиям",
+  "stats_empty": "Пока нет записей. Запустите игру, чтобы начать учёт времени!",
+  "stats_reset": "Сбросить статистику",
+  "stats_reset_confirm": "Сбросить всю статистику времени в игре?",
+  "stats_reset_done": "Статистика сброшена",
+  "stats_now_playing": "Сейчас в игре: {name} ({time})",
+  "stats_launches_short": "{count} зап.",
+  "stats_today": "Сегодня",
+  "stats_yesterday": "Вчера",
+  "stats_min": "мин",
+  "stats_hr": "ч",
+  "stats_sec": "сек"
 }

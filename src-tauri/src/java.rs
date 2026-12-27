@@ -107,26 +107,26 @@ pub fn find_installed_javas() -> Vec<JavaInfo> {
         let mut version_str = custom_ver.unwrap_or("Java").to_string();
 
         if major.is_none() {
-            if lower.contains("25.") || lower.contains("jdk-25") || lower.contains("java-runtime-epsilon") {
-                major = Some(25);
-                version_str = "25.0.1".to_string();
-            } else if lower.contains("21.") || lower.contains("jdk-21") || lower.contains("java-runtime-delta") {
-                major = Some(21);
-                version_str = "21.0.7".to_string();
-            } else if lower.contains("17.") || lower.contains("jdk-17") || lower.contains("java-runtime-gamma") {
-                major = Some(17);
-                version_str = "17.0.15".to_string();
-            } else if lower.contains("1.8") || lower.contains("jre1.8") || lower.contains("jdk1.8") {
-                major = Some(8);
-                version_str = "1.8.0".to_string();
-            }
-        }
-
-        if major.is_none() {
             let detected = get_java_major_version(&clean);
             if detected > 0 {
                 major = Some(detected);
                 version_str = format!("{}", detected);
+            }
+        }
+
+        if major.is_none() {
+            if lower.contains("25.") || lower.contains("jdk-25") || lower.contains("java-runtime-epsilon") {
+                major = Some(25);
+                version_str = "25".to_string();
+            } else if lower.contains("21.") || lower.contains("jdk-21") || lower.contains("java-runtime-delta") {
+                major = Some(21);
+                version_str = "21".to_string();
+            } else if lower.contains("17.") || lower.contains("jdk-17") || lower.contains("java-runtime-gamma") {
+                major = Some(17);
+                version_str = "17".to_string();
+            } else if lower.contains("1.8") || lower.contains("jre1.8") || lower.contains("jdk1.8") {
+                major = Some(8);
+                version_str = "8".to_string();
             }
         }
 

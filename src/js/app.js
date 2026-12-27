@@ -1037,7 +1037,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const d = new Date(timestampOrDateStr);
       if (isNaN(d.getTime())) return '';
-      const currentLang = window.I18N ? window.I18N.getCurrentLang() : 'en_US';
+      const currentLang = window.I18N ? window.I18N.currentLanguage : 'en_US';
       const bcp47 = (currentLang || 'en_US').replace('_', '-');
       return d.toLocaleDateString(bcp47, { year: 'numeric', month: 'short' });
     } catch (e) {
@@ -1368,7 +1368,13 @@ document.addEventListener('DOMContentLoaded', () => {
     theme: 'dark',
     accentColor: 'lavender',
     font: 'default',
-    customAccentHex: '#EADDFF'
+    customAccentHex: '#EADDFF',
+    playStats: {
+      totalSeconds: 0,
+      totalLaunches: 0,
+      lastPlayedAt: null,
+      byInstance: {}
+    }
   };
 
   // DOM Elements - Settings Controls
@@ -2488,6 +2494,241 @@ document.addEventListener('DOMContentLoaded', () => {
     btnAccAddOffline?.click();
   });
 
+  // Playtime & Game Statistics
+  const statsModal = document.getElementById('statsModal');
+  const btnOpenStatsFromAuth = document.getElementById('btnOpenStatsFromAuth');
+  const closeStatsModalBtn = document.getElementById('closeStatsModalBtn');
+  const statsLiveBanner = document.getElementById('statsLiveBanner');
+  const statsLiveText = document.getElementById('statsLiveText');
+  const statsTotalTime = document.getElementById('statsTotalTime');
+  const statsTotalLaunches = document.getElementById('statsTotalLaunches');
+  const statsLastPlayed = document.getElementById('statsLastPlayed');
+  const statsInstancesList = document.getElementById('statsInstancesList');
+  const btnResetStats = document.getElementById('btnResetStats');
+
+  let pendingLaunchSession = null;
+  let activePlaySession = null;
+  let statsLiveTimer = null;
+
+  function ensurePlayStats() {
+    if (!appConfig.playStats || typeof appConfig.playStats !== 'object') {
+      appConfig.playStats = { totalSeconds: 0, totalLaunches: 0, lastPlayedAt: null, byInstance: {} };
+    }
+    if (!appConfig.playStats.byInstance || typeof appConfig.playStats.byInstance !== 'object') {
+      appConfig.playStats.byInstance = {};
+    }
+    return appConfig.playStats;
+  }
+
+  function formatPlaytime(totalSeconds) {
+    const t = (k, fb) => (window.I18N ? window.I18N.t(k, fb) : fb);
+    const secs = Math.max(0, Math.floor(totalSeconds || 0));
+    if (secs < 60) return `${secs} ${t('stats_sec', 'сек')}`;
+    const totalMins = Math.floor(secs / 60);
+    const hours = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    if (hours === 0) return `${mins} ${t('stats_min', 'мин')}`;
+    if (mins === 0) return `${hours} ${t('stats_hr', 'ч')}`;
+    return `${hours} ${t('stats_hr', 'ч')} ${mins} ${t('stats_min', 'мин')}`;
+  }
+
+  function formatLastPlayed(ts) {
+    if (!ts) return '—';
+    const t = (k, fb) => (window.I18N ? window.I18N.t(k, fb) : fb);
+    const date = new Date(ts);
+    const now = new Date();
+    const sameDay = (a, b) =>
+      a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    if (sameDay(date, now)) return t('stats_today', 'Сегодня');
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    if (sameDay(date, yesterday)) return t('stats_yesterday', 'Вчера');
+    const locale = (window.I18N?.currentLanguage || 'ru_RU').replace('_', '-');
+    return date.toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  function startPlaySession() {
+    if (activePlaySession) return;
+    const base = pendingLaunchSession;
+    const activeInst = base?.instanceId
+      ? (appConfig.instances || []).find(i => i.id === base.instanceId)
+      : getActiveInstance();
+    const ver = base?.version || activeInst?.gameVersion || selectedVersion || 'unknown';
+    const loader = base?.loader || activeInst?.loader || selectedVersionType || 'vanilla';
+    const key = activeInst?.id || `ver:${ver}:${loader}`;
+    const name = activeInst?.name || `Minecraft ${ver}`;
+    activePlaySession = { startMs: Date.now(), key, name, loader, version: ver, instanceId: activeInst?.id || null };
+    pendingLaunchSession = null;
+  }
+
+  function finishPlaySession() {
+    if (!activePlaySession) return;
+    const session = activePlaySession;
+    activePlaySession = null;
+    const elapsedSecs = Math.max(1, Math.floor((Date.now() - session.startMs) / 1000));
+    const stats = ensurePlayStats();
+    const now = Date.now();
+    stats.totalSeconds = (stats.totalSeconds || 0) + elapsedSecs;
+    stats.totalLaunches = (stats.totalLaunches || 0) + 1;
+    stats.lastPlayedAt = now;
+
+    const prev = stats.byInstance[session.key] || {
+      name: session.name,
+      loader: session.loader,
+      version: session.version,
+      seconds: 0,
+      launches: 0,
+      lastPlayedAt: null
+    };
+    stats.byInstance[session.key] = {
+      ...prev,
+      name: session.name,
+      loader: session.loader,
+      version: session.version,
+      seconds: (prev.seconds || 0) + elapsedSecs,
+      launches: (prev.launches || 0) + 1,
+      lastPlayedAt: now
+    };
+    saveConfig();
+    if (statsModal?.classList.contains('open')) {
+      renderStatsModal();
+    }
+  }
+
+  window.addEventListener('beforeunload', () => {
+    if (activePlaySession) {
+      finishPlaySession();
+    }
+  });
+
+  function renderStatsModal() {
+    const t = (k, fb) => (window.I18N ? window.I18N.t(k, fb) : fb);
+    const stats = ensurePlayStats();
+    const liveSecs = activePlaySession ? Math.max(0, Math.floor((Date.now() - activePlaySession.startMs) / 1000)) : 0;
+
+    if (statsLiveBanner && statsLiveText) {
+      if (activePlaySession) {
+        statsLiveBanner.style.display = 'flex';
+        statsLiveText.textContent = t('stats_now_playing', 'Сейчас в игре: {name} ({time})')
+          .replace('{name}', activePlaySession.name)
+          .replace('{time}', formatPlaytime(liveSecs));
+      } else {
+        statsLiveBanner.style.display = 'none';
+      }
+    }
+
+    if (statsTotalTime) {
+      statsTotalTime.textContent = formatPlaytime((stats.totalSeconds || 0) + liveSecs);
+    }
+    if (statsTotalLaunches) {
+      statsTotalLaunches.textContent = String((stats.totalLaunches || 0) + (activePlaySession ? 1 : 0));
+    }
+    if (statsLastPlayed) {
+      statsLastPlayed.textContent = activePlaySession ? t('stats_today', 'Сегодня') : formatLastPlayed(stats.lastPlayedAt);
+    }
+
+    if (!statsInstancesList) return;
+    const entries = Object.entries(stats.byInstance).map(([key, item]) => ({
+      key,
+      ...item,
+      seconds: (item.seconds || 0) + (activePlaySession && activePlaySession.key === key ? liveSecs : 0)
+    }));
+    if (activePlaySession && !stats.byInstance[activePlaySession.key]) {
+      entries.push({
+        key: activePlaySession.key,
+        name: activePlaySession.name,
+        loader: activePlaySession.loader,
+        version: activePlaySession.version,
+        seconds: liveSecs,
+        launches: 1,
+        lastPlayedAt: Date.now()
+      });
+    }
+    entries.sort((a, b) => (b.seconds || 0) - (a.seconds || 0));
+
+    statsInstancesList.innerHTML = '';
+    if (entries.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'stats-empty';
+      empty.textContent = t('stats_empty', 'Пока нет записей. Запустите игру, чтобы начать учёт времени!');
+      statsInstancesList.appendChild(empty);
+      return;
+    }
+
+    const maxSecs = Math.max(1, entries[0].seconds || 1);
+    entries.forEach((item) => {
+      const pct = Math.min(100, Math.max(4, Math.round(((item.seconds || 0) / maxSecs) * 100)));
+      const row = document.createElement('div');
+      row.className = 'stats-item';
+      const loaderLabel = (item.loader || 'vanilla').toUpperCase();
+      const runsText = t('stats_launches_short', '{count} зап.').replace('{count}', String(item.launches || 0));
+      row.innerHTML = `
+        <div class="stats-item-top">
+          <div class="stats-item-title-wrap">
+            <span class="stats-item-name"></span>
+            <span class="stats-item-meta"></span>
+          </div>
+          <span class="stats-item-time"></span>
+        </div>
+        <div class="stats-progress-track">
+          <div class="stats-progress-fill" style="width: ${pct}%;"></div>
+        </div>
+      `;
+      const nameEl = row.querySelector('.stats-item-name');
+      const metaEl = row.querySelector('.stats-item-meta');
+      const timeEl = row.querySelector('.stats-item-time');
+      if (nameEl) nameEl.textContent = item.name || item.key;
+      if (metaEl) metaEl.textContent = `${loaderLabel} ${item.version || ''} • ${runsText} • ${formatLastPlayed(item.lastPlayedAt)}`;
+      if (timeEl) timeEl.textContent = formatPlaytime(item.seconds || 0);
+      statsInstancesList.appendChild(row);
+    });
+  }
+
+  function openStatsModal() {
+    if (!statsModal) return;
+    renderStatsModal();
+    statsModal.classList.add('open');
+    if (statsLiveTimer) clearInterval(statsLiveTimer);
+    statsLiveTimer = setInterval(() => {
+      if (!statsModal.classList.contains('open')) {
+        clearInterval(statsLiveTimer);
+        statsLiveTimer = null;
+        return;
+      }
+      if (activePlaySession) renderStatsModal();
+    }, 1000);
+  }
+
+  function closeStatsModal() {
+    statsModal?.classList.remove('open');
+    if (statsLiveTimer) {
+      clearInterval(statsLiveTimer);
+      statsLiveTimer = null;
+    }
+  }
+
+  btnOpenStatsFromAuth?.addEventListener('click', () => {
+    authModal?.classList.remove('open');
+    openStatsModal();
+  });
+
+  closeStatsModalBtn?.addEventListener('click', closeStatsModal);
+  statsModal?.addEventListener('click', (e) => {
+    if (e.target === statsModal) closeStatsModal();
+  });
+
+  btnResetStats?.addEventListener('click', () => {
+    const t = (k, fb) => (window.I18N ? window.I18N.t(k, fb) : fb);
+    if (!confirm(t('stats_reset_confirm', 'Сбросить всю статистику времени в игре?'))) return;
+    appConfig.playStats = { totalSeconds: 0, totalLaunches: 0, lastPlayedAt: null, byInstance: {} };
+    if (activePlaySession) {
+      activePlaySession.startMs = Date.now();
+    }
+    saveConfig();
+    renderStatsModal();
+    showSnackbar(t('stats_reset_done', 'Статистика сброшена'), 'info');
+  });
+
   // Console Modal Controls & Logging
   function appendConsoleLog(line) {
     if (!consoleOutputText) return;
@@ -2879,8 +3120,10 @@ document.addEventListener('DOMContentLoaded', () => {
       } else if (stat.status === 'running') {
         isLaunching = false;
         isGameRunning = true;
+        startPlaySession();
         resetPlayButtons();
       } else if (stat.status === 'closed') {
+        finishPlaySession();
         resetPlayButtons();
       } else if (stat.status === 'error') {
         appendConsoleLog(`[ERROR]: Launch failed (${stat.status || 'error'})`);
@@ -2914,6 +3157,7 @@ document.addEventListener('DOMContentLoaded', () => {
     window.electronAPI.onLaunchClose((code) => {
       console.log('[MC Process Exit Code]:', code);
       appendConsoleLog(`[Process exited with code]: ${code}`);
+      finishPlaySession();
       resetPlayButtons();
 
       if (code !== 0) {
@@ -2991,8 +3235,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (window.electronAPI?.launchMinecraft) {
         try {
+          pendingLaunchSession = {
+            instanceId: appConfig.selectedInstanceId || null,
+            version: selectedVersion,
+            loader: selectedVersionType
+          };
           const res = await window.electronAPI.launchMinecraft(launchPayload);
           if (!res.success) {
+            pendingLaunchSession = null;
             appendConsoleLog(`[Launch Error]: ${res.error || 'Unknown error'}`);
             if (appConfig.showConsoleOnError) {
               consoleModal?.classList.add('open');
@@ -4201,7 +4451,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     inst.mods.push(newMod);
 
-    saveConfig();
+    await saveConfig();
     updateInstancesUI();
     renderInstalledModsInModal(inst);
     updateManageModalSummary(inst);
@@ -4242,11 +4492,13 @@ document.addEventListener('DOMContentLoaded', () => {
             showSnackbar(`${t('toast_mod_downloaded', 'Мод скачан в сборку')}: ${newMod.fileName || newMod.title}`, 'success');
           }
         } else {
-          showSnackbar((window.I18N ? window.I18N.t('toast_download_error', 'Ошибка скачивания: {error}') : 'Ошибка скачивания: {error}').replace('{error}', res.error || 'Не удалось загрузить файл'), 'error');
+          await saveConfig();
+          showSnackbar((window.I18N ? window.I18N.t('toast_download_error', 'Ошибка скачивания: {error}') : 'Ошибка скачивания: {error}').replace('{error}', res?.error || 'Не удалось загрузить файл'), 'error');
           renderInstalledModsInModal(inst);
         }
       } catch (err) {
         newMod.downloading = false;
+        await saveConfig();
         showSnackbar((window.I18N ? window.I18N.t('toast_error_generic', 'Ошибка: {error}') : 'Ошибка: {error}').replace('{error}', err.message), 'error');
         renderInstalledModsInModal(inst);
       }

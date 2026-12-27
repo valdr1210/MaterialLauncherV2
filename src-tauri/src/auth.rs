@@ -506,8 +506,7 @@ pub async fn refresh_microsoft_token(account: &mut Value) -> Result<(), String> 
 
 pub async fn login_with_ely_by(username: &str, password: &str) -> Value {
     let user = username.trim();
-    let pass = password.trim();
-    if user.is_empty() || pass.is_empty() {
+    if user.is_empty() || password.is_empty() {
         return json!({ "success": false, "error": "Введите логин/email и пароль" });
     }
 
@@ -517,7 +516,7 @@ pub async fn login_with_ely_by(username: &str, password: &str) -> Value {
         .header("Accept", "application/json")
         .json(&json!({
             "username": user,
-            "password": pass,
+            "password": password,
             "requestUser": true
         }))
         .send()

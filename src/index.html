@@ -15,7 +15,7 @@
       <div class="titlebar-left">
         <div class="titlebar-app-icon" id="titlebarAppIcon" title="Material Launcher"></div>
         <span class="titlebar-title" data-i18n="app_title">Material Launcher</span>
-        <span class="titlebar-version" id="titlebarVersion">v1.6.2</span>
+        <span class="titlebar-version" id="titlebarVersion">v1.8.0</span>
       </div>
       <div class="titlebar-controls">
         <button class="window-btn" id="btnMinimize" data-i18n-title="window_minimize" title="Свернуть">
@@ -603,10 +603,14 @@
           <div class="modal-accounts-list" id="modalAccountsList"></div>
 
           <!-- Add Account / Registration toggle (Регистрация/вход по отдельной кнопке) -->
-          <div class="modal-add-account-toggle">
-            <button class="m3-action-btn-secondary modal-btn-add-account" id="btnToggleAddAccountInModal">
+          <div class="modal-add-account-toggle" style="display: flex; gap: 8px;">
+            <button class="m3-action-btn-secondary modal-btn-add-account" id="btnToggleAddAccountInModal" style="flex: 1;">
               <svg viewBox="0 0 24 24" style="width: 18px; height: 18px; fill: currentColor;"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
               <span data-i18n="modal_btn_add_account">Добавить аккаунт</span>
+            </button>
+            <button class="m3-action-btn-secondary auth-modal-stats-btn" id="btnOpenStatsFromAuth" title="Статистика игры" data-i18n-title="stats_title">
+              <svg viewBox="0 0 24 24" style="width: 18px; height: 18px; fill: currentColor;"><path d="M5 9.2h3V19H5V9.2zM10.6 5h2.8v14h-2.8V5zm5.6 8H19v6h-2.8v-6z"/></svg>
+              <span data-i18n="stats_btn">Статистика</span>
             </button>
           </div>
 
@@ -649,6 +653,46 @@
               </div>
             </div>
             <div class="auth-status-msg" id="msAuthStatus" style="display: none;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Playtime & Game Statistics Modal -->
+    <div class="modal-overlay" id="statsModal" role="dialog" aria-modal="true" aria-labelledby="statsModalTitle">
+      <div class="modal-content stats-modal-content">
+        <div class="modal-header">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <svg viewBox="0 0 24 24" style="width: 20px; height: 20px; fill: var(--md-sys-color-primary);"><path d="M5 9.2h3V19H5V9.2zM10.6 5h2.8v14h-2.8V5zm5.6 8H19v6h-2.8v-6z"/></svg>
+            <h3 class="modal-title" id="statsModalTitle" data-i18n="stats_title">Статистика игры</h3>
+          </div>
+          <button class="window-btn modal-close-btn" id="closeStatsModalBtn" aria-label="Close">✕</button>
+        </div>
+        <div class="stats-modal-body">
+          <div class="stats-live-banner" id="statsLiveBanner" style="display: none;">
+            <span class="stats-live-dot"></span>
+            <span id="statsLiveText">Сейчас в игре</span>
+          </div>
+          <div class="stats-summary-grid">
+            <div class="stats-stat-card">
+              <span class="stats-stat-label" data-i18n="stats_total_time">Всего в игре</span>
+              <span class="stats-stat-value" id="statsTotalTime">0 мин</span>
+            </div>
+            <div class="stats-stat-card">
+              <span class="stats-stat-label" data-i18n="stats_launches">Запусков</span>
+              <span class="stats-stat-value" id="statsTotalLaunches">0</span>
+            </div>
+            <div class="stats-stat-card">
+              <span class="stats-stat-label" data-i18n="stats_last_played">Последний запуск</span>
+              <span class="stats-stat-value stats-stat-value-sm" id="statsLastPlayed">—</span>
+            </div>
+          </div>
+
+          <div class="modal-section-title" style="margin-top: 16px;" data-i18n="stats_by_instance">По сборкам и версиям</div>
+          <div class="stats-list" id="statsInstancesList"></div>
+
+          <div class="stats-modal-footer">
+            <button class="m3-action-btn-secondary stats-reset-btn" id="btnResetStats" data-i18n="stats_reset">Сбросить статистику</button>
           </div>
         </div>
       </div>

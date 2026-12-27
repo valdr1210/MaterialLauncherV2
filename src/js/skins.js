@@ -6,12 +6,21 @@ const DEFAULT_SKIN_SVG = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3
  * If a raw skin texture URL is provided, it extracts the 8x8 head face + 8x8 outer hat layer via CSS sprite.
  * If no skin URL is provided, it falls back to mc-heads.net / DEFAULT_SKIN_SVG.
  */
+function escapeAttr(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 function getHeadHtml(skinUrl, accountName, size = 26) {
-  const safeName = (accountName || 'Player').replace(/"/g, '&quot;');
+  const safeName = escapeAttr(accountName || 'Player');
   
   if (skinUrl && (skinUrl.startsWith('http://') || skinUrl.startsWith('https://') || skinUrl.startsWith('data:'))) {
     const cleanUrl = skinUrl.startsWith('http://') ? skinUrl.replace(/^http:\/\//i, 'https://') : skinUrl;
-    const safeUrl = cleanUrl.replace(/'/g, "\\'");
+    const safeUrl = escapeAttr(cleanUrl);
     return `
       <div class="mc-head-avatar" style="width: ${size}px; height: ${size}px;" title="${safeName}">
         <div class="mc-head-face" style="background-image: url('${safeUrl}');"></div>

@@ -400,5 +400,22 @@
   "app_font_too_large": "Font file is too large (max 5 MB)",
   "update_available_msg": "New version available: v{version}",
   "update_btn_download": "Download",
-  "placeholder_instance_desc": "Instance description (optional)..."
+  "placeholder_instance_desc": "Instance description (optional)...",
+  "stats_btn": "Stats",
+  "stats_title": "Playtime Statistics",
+  "stats_total_time": "Total Playtime",
+  "stats_launches": "Launches",
+  "stats_last_played": "Last Played",
+  "stats_by_instance": "By Instance & Version",
+  "stats_empty": "No sessions recorded yet. Launch the game to start tracking!",
+  "stats_reset": "Reset Statistics",
+  "stats_reset_confirm": "Reset all playtime statistics?",
+  "stats_reset_done": "Statistics reset",
+  "stats_now_playing": "Now playing: {name} ({time})",
+  "stats_launches_short": "{count} runs",
+  "stats_today": "Today",
+  "stats_yesterday": "Yesterday",
+  "stats_min": "min",
+  "stats_hr": "h",
+  "stats_sec": "s"
 }

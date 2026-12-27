@@ -2,7 +2,27 @@ use crate::crypto::{decrypt_token, encrypt_token};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+static CONFIG_LOCK: Mutex<()> = Mutex::new(());
+static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+fn normalize_path_for_compare(p: &Path) -> String {
+    let s = p.to_string_lossy().to_string();
+    #[cfg(windows)]
+    {
+        s.trim_start_matches(r"\\?\")
+            .replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_lowercase()
+    }
+    #[cfg(not(windows))]
+    {
+        s.trim_end_matches('/').to_string()
+    }
+}
 
 pub fn get_system_ram_mb() -> u64 {
     #[cfg(target_os = "windows")]
@@ -232,13 +252,11 @@ pub fn migrate_minecraft_dir(old_dir: &str, new_dir: &str, action: &str) -> Resu
         return Err("Пути директорий не указаны".to_string());
     }
     let resolved_old = fs::canonicalize(old_dir).unwrap_or_else(|_| PathBuf::from(old_dir));
-    let resolved_new = PathBuf::from(new_dir);
+    let resolved_new = fs::canonicalize(new_dir).unwrap_or_else(|_| PathBuf::from(new_dir));
 
-    #[cfg(windows)]
-    let is_same = resolved_old.to_string_lossy().to_lowercase()
-        == resolved_new.to_string_lossy().to_lowercase();
-    #[cfg(not(windows))]
-    let is_same = resolved_old == resolved_new;
+    let norm_old = normalize_path_for_compare(&resolved_old);
+    let norm_new = normalize_path_for_compare(&resolved_new);
+    let is_same = norm_old == norm_new;
 
     if is_same {
         return Ok(json!({ "success": true, "action": "none", "message": "Директории совпадают" }));
@@ -259,11 +277,12 @@ pub fn migrate_minecraft_dir(old_dir: &str, new_dir: &str, action: &str) -> Resu
         "move" => {
             fs::create_dir_all(&resolved_new).map_err(|e| e.to_string())?;
             if resolved_old.exists() {
-                let norm_old = resolved_old.to_string_lossy().to_lowercase();
-                let norm_new = resolved_new.to_string_lossy().to_lowercase();
-                if norm_new == norm_old
-                    || norm_new.starts_with(&format!("{}/", norm_old))
-                    || norm_new.starts_with(&format!("{}\\", norm_old))
+                let norm_new_canon = normalize_path_for_compare(
+                    &fs::canonicalize(&resolved_new).unwrap_or_else(|_| resolved_new.clone()),
+                );
+                if norm_new_canon == norm_old
+                    || norm_new_canon.starts_with(&format!("{}/", norm_old))
+                    || norm_new_canon.starts_with(&format!("{}\\", norm_old))
                 {
                     return Err("Новая папка не может находиться внутри старой папки".to_string());
                 }
@@ -407,7 +426,7 @@ pub fn load_config() -> Value {
     cfg
 }
 
-pub fn save_config(cfg: &Value) -> Result<(), String> {
+fn save_config_unlocked(cfg: &Value) -> Result<(), String> {
     let mut clone = cfg.clone();
     if let Some(accounts) = clone.get_mut("accounts").and_then(|a| a.as_array_mut()) {
         for acc in accounts.iter_mut() {
@@ -429,7 +448,14 @@ pub fn save_config(cfg: &Value) -> Result<(), String> {
         let _ = fs::create_dir_all(parent);
     }
     let json_str = serde_json::to_string_pretty(&clone).map_err(|e| e.to_string())?;
-    let tmp_path = PathBuf::from(format!("{}.tmp.{}", cfg_path.to_string_lossy(), now_ms()));
+    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp_path = PathBuf::from(format!(
+        "{}.tmp.{}.{}.{}",
+        cfg_path.to_string_lossy(),
+        std::process::id(),
+        now_ms(),
+        seq
+    ));
     fs::write(&tmp_path, json_str).map_err(|e| e.to_string())?;
     if cfg_path.exists() {
         let bak_path = PathBuf::from(format!("{}.bak", cfg_path.to_string_lossy()));
@@ -437,4 +463,19 @@ pub fn save_config(cfg: &Value) -> Result<(), String> {
     }
     fs::rename(&tmp_path, &cfg_path).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+pub fn save_config(cfg: &Value) -> Result<(), String> {
+    let _guard = CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    save_config_unlocked(cfg)
+}
+
+pub fn update_config<F>(f: F) -> Result<(), String>
+where
+    F: FnOnce(&mut Value),
+{
+    let _guard = CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut cfg = load_config();
+    f(&mut cfg);
+    save_config_unlocked(&cfg)
 }

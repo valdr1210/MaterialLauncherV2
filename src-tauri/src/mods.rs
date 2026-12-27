@@ -355,22 +355,22 @@ pub async fn resolve_modrinth_version(project_id: &str, game_version: &str, load
 }
 
 fn update_mod_in_config(instance_id: &str, mod_id: &str, fields: &[(&str, Value)]) {
-    let mut cfg = load_config();
-    if let Some(instances) = cfg.get_mut("instances").and_then(|v| v.as_array_mut()) {
-        if let Some(inst) = instances.iter_mut().find(|i| i.get("id").and_then(|v| v.as_str()) == Some(instance_id)) {
-            if let Some(mods) = inst.get_mut("mods").and_then(|v| v.as_array_mut()) {
-                if let Some(m) = mods.iter_mut().find(|x| {
-                    x.get("id").and_then(|v| v.as_str()) == Some(mod_id)
-                        || x.get("slug").and_then(|v| v.as_str()) == Some(mod_id)
-                }) {
-                    for (k, v) in fields {
-                        m[*k] = v.clone();
+    let _ = crate::config::update_config(|cfg| {
+        if let Some(instances) = cfg.get_mut("instances").and_then(|v| v.as_array_mut()) {
+            if let Some(inst) = instances.iter_mut().find(|i| i.get("id").and_then(|v| v.as_str()) == Some(instance_id)) {
+                if let Some(mods) = inst.get_mut("mods").and_then(|v| v.as_array_mut()) {
+                    if let Some(m) = mods.iter_mut().find(|x| {
+                        x.get("id").and_then(|v| v.as_str()) == Some(mod_id)
+                            || x.get("slug").and_then(|v| v.as_str()) == Some(mod_id)
+                    }) {
+                        for (k, v) in fields {
+                            m[*k] = v.clone();
+                        }
                     }
-                    let _ = save_config(&cfg);
                 }
             }
         }
-    }
+    });
 }
 
 pub async fn download_mod_file(
@@ -514,8 +514,14 @@ pub async fn download_mod_file(
                         "fileSize": final_size,
                         "dependencies": installed_deps
                     }));
+                } else {
+                    return Err(format!("Отсутствует ссылка на скачивание для CurseForge-мода \"{}\"", title));
                 }
+            } else {
+                return Err(format!("Не удалось найти совместимый файл на CurseForge для \"{}\" ({} {})", title, loader, gv));
             }
+        } else {
+            return Err(format!("Не указан CurseForge ID для мода \"{}\"", title));
         }
     }
 
@@ -542,6 +548,9 @@ pub async fn download_mod_file(
         .to_string();
     let dest_path = mods_dir.join(&safe_filename);
     let file_url = file_info.get("url").and_then(|v| v.as_str()).unwrap_or("");
+    if file_url.is_empty() {
+        return Err(format!("Отсутствует ссылка на скачивание для мода \"{}\"", title));
+    }
     let file_size = file_info.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
     let sha1 = file_info.pointer("/hashes/sha1").and_then(|v| v.as_str());
 
@@ -624,15 +633,15 @@ fn is_mod_in_instance(instance_id: &str, mod_id: &str, slug: Option<&str>, cf_id
 }
 
 fn append_mod_to_instance_config(instance_id: &str, mod_entry: &Value) {
-    let mut cfg = load_config();
-    if let Some(instances) = cfg.get_mut("instances").and_then(|v| v.as_array_mut()) {
-        if let Some(inst) = instances.iter_mut().find(|i| i.get("id").and_then(|v| v.as_str()) == Some(instance_id)) {
-            if let Some(mods) = inst.get_mut("mods").and_then(|v| v.as_array_mut()) {
-                mods.push(mod_entry.clone());
-                let _ = save_config(&cfg);
+    let _ = crate::config::update_config(|cfg| {
+        if let Some(instances) = cfg.get_mut("instances").and_then(|v| v.as_array_mut()) {
+            if let Some(inst) = instances.iter_mut().find(|i| i.get("id").and_then(|v| v.as_str()) == Some(instance_id)) {
+                if let Some(mods) = inst.get_mut("mods").and_then(|v| v.as_array_mut()) {
+                    mods.push(mod_entry.clone());
+                }
             }
         }
-    }
+    });
 }
 
 fn resolve_curseforge_dependencies<'a>(
@@ -807,6 +816,9 @@ fn resolve_mod_dependencies<'a>(
                             .unwrap_or("dep.jar")
                             .to_string();
                         let furl = finfo.get("url").and_then(|v| v.as_str()).unwrap_or("");
+                        if furl.is_empty() {
+                            continue;
+                        }
                         let fsize = finfo.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
                         let sha1 = finfo.pointer("/hashes/sha1").and_then(|v| v.as_str());
                         if let Ok(mods_dir) = get_instance_mods_dir(instance_id) {
@@ -941,10 +953,20 @@ pub fn toggle_mod_state(instance_id: &str, mod_id: &str, enabled: bool) -> Resul
         }
     }
 
-    if current_file.is_none() && clean_id.len() >= 2 {
+    if current_file.is_none() && clean_id.len() >= 3 {
         current_file = files.into_iter().find(|f| {
-            let cf: String = f.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-            cf.contains(&clean_id) && (f.ends_with(".jar") || f.ends_with(".jar.disabled"))
+            if !(f.ends_with(".jar") || f.ends_with(".jar.disabled")) {
+                return false;
+            }
+            let stem = f
+                .strip_suffix(".jar.disabled")
+                .or_else(|| f.strip_suffix(".jar"))
+                .unwrap_or(f)
+                .to_lowercase();
+            let clean_stem: String = stem.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+            clean_stem == clean_id
+                || stem.starts_with(&format!("{}-", clean_id))
+                || stem.starts_with(&format!("{}_", clean_id))
         });
     }
 
@@ -977,31 +999,45 @@ pub fn toggle_mod_state(instance_id: &str, mod_id: &str, enabled: bool) -> Resul
 
 pub fn delete_mod_file(instance_id: &str, mod_id: &str, file_name: Option<&str>) -> Result<Value, String> {
     let mods_dir = get_instance_mods_dir(instance_id)?;
+    let mut removed_exact = false;
     if let Some(fname) = file_name {
         if let Some(clean) = Path::new(fname).file_name().and_then(|n| n.to_str()) {
             let p1 = mods_dir.join(clean);
             let p2 = mods_dir.join(format!("{}.disabled", clean));
             let p3 = mods_dir.join(clean.strip_suffix(".disabled").unwrap_or(clean));
             for p in [p1, p2, p3] {
-                if p.exists() {
-                    let _ = fs::remove_file(p);
+                if p.exists() && fs::remove_file(p).is_ok() {
+                    removed_exact = true;
                 }
             }
         }
     }
 
-    let clean_id: String = mod_id
-        .to_lowercase()
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .collect();
-    if clean_id.len() >= 2 {
-        if let Ok(entries) = fs::read_dir(&mods_dir) {
-            for entry in entries.flatten() {
-                if let Ok(name) = entry.file_name().into_string() {
-                    let clean_f: String = name.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-                    if clean_f.contains(&clean_id) && (name.ends_with(".jar") || name.ends_with(".jar.disabled")) {
-                        let _ = fs::remove_file(entry.path());
+    if !removed_exact && file_name.map(|s| s.trim().is_empty()).unwrap_or(true) {
+        let clean_id: String = mod_id
+            .to_lowercase()
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .collect();
+        if clean_id.len() >= 3 {
+            if let Ok(entries) = fs::read_dir(&mods_dir) {
+                for entry in entries.flatten() {
+                    if let Ok(name) = entry.file_name().into_string() {
+                        if !(name.ends_with(".jar") || name.ends_with(".jar.disabled")) {
+                            continue;
+                        }
+                        let stem = name
+                            .strip_suffix(".jar.disabled")
+                            .or_else(|| name.strip_suffix(".jar"))
+                            .unwrap_or(&name)
+                            .to_lowercase();
+                        let clean_stem: String = stem.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+                        if clean_stem == clean_id
+                            || stem.starts_with(&format!("{}-", clean_id))
+                            || stem.starts_with(&format!("{}_", clean_id))
+                        {
+                            let _ = fs::remove_file(entry.path());
+                        }
                     }
                 }
             }

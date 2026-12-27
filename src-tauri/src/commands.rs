@@ -97,23 +97,27 @@ pub fn mc_get_installed_javas() -> Vec<java::JavaInfo> {
 
 #[tauri::command]
 pub async fn mc_select_java_file(app: AppHandle) -> Option<String> {
-    #[cfg(windows)]
-    let builder = app
-        .dialog()
-        .file()
-        .set_title("Выберите исполняемый файл Java (javaw.exe)")
-        .add_filter("Исполняемые файлы Java (*.exe)", &["exe"])
-        .add_filter("Все файлы (*.*)", &["*"]);
+    tokio::task::spawn_blocking(move || {
+        #[cfg(windows)]
+        let builder = app
+            .dialog()
+            .file()
+            .set_title("Выберите исполняемый файл Java (javaw.exe)")
+            .add_filter("Исполняемые файлы Java (*.exe)", &["exe"])
+            .add_filter("Все файлы (*.*)", &["*"]);
 
-    #[cfg(not(windows))]
-    let builder = app
-        .dialog()
-        .file()
-        .set_title("Выберите исполняемый файл Java (java)")
-        .add_filter("Все файлы (*)", &["*"]);
+        #[cfg(not(windows))]
+        let builder = app
+            .dialog()
+            .file()
+            .set_title("Выберите исполняемый файл Java (java)")
+            .add_filter("Все файлы (*)", &["*"]);
 
-    let picked = builder.blocking_pick_file();
-    picked.map(|p| p.to_string())
+        builder.blocking_pick_file().map(|p| p.to_string())
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 #[tauri::command]
@@ -172,14 +176,18 @@ pub fn mc_open_folder() -> bool {
 
 #[tauri::command]
 pub async fn mc_select_minecraft_folder(app: AppHandle) -> Option<String> {
-    let current = config::get_minecraft_dir(None);
-    let picked = app
-        .dialog()
-        .file()
-        .set_title("Выберите папку для данных Minecraft")
-        .set_directory(current)
-        .blocking_pick_folder();
-    picked.map(|p| p.to_string())
+    tokio::task::spawn_blocking(move || {
+        let current = config::get_minecraft_dir(None);
+        app.dialog()
+            .file()
+            .set_title("Выберите папку для данных Minecraft")
+            .set_directory(current)
+            .blocking_pick_folder()
+            .map(|p| p.to_string())
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 #[tauri::command]
@@ -321,14 +329,18 @@ pub fn mc_analyze_crash(log_text: String) -> Value {
 
 #[tauri::command]
 pub async fn mc_select_mrpack_file(app: AppHandle) -> Option<String> {
-    let picked = app
-        .dialog()
-        .file()
-        .set_title("Выберите файл сборки Modrinth (*.mrpack)")
-        .add_filter("Modrinth Modpack (*.mrpack)", &["mrpack"])
-        .add_filter("Все файлы", &["*"])
-        .blocking_pick_file();
-    picked.map(|p| p.to_string())
+    tokio::task::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("Выберите файл сборки Modrinth (*.mrpack)")
+            .add_filter("Modrinth Modpack (*.mrpack)", &["mrpack"])
+            .add_filter("Все файлы", &["*"])
+            .blocking_pick_file()
+            .map(|p| p.to_string())
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 #[tauri::command]
@@ -341,21 +353,25 @@ pub async fn mc_import_mrpack(app: AppHandle, mrpack_path: String) -> Value {
 
 #[tauri::command]
 pub async fn mc_select_export_instance_path(app: AppHandle, default_name: Option<String>) -> Option<String> {
-    let raw = default_name.unwrap_or_else(|| "instance".to_string());
-    let safe: String = raw
-        .chars()
-        .map(|c| if "<>:\"/\\|?*".contains(c) { '_' } else { c })
-        .collect();
-    let safe_trimmed = if safe.trim().is_empty() { "instance" } else { safe.trim() };
-    let picked = app
-        .dialog()
-        .file()
-        .set_title("Экспортировать сборку")
-        .set_file_name(format!("{}.zip", safe_trimmed))
-        .add_filter("Архив сборки (*.zip)", &["zip"])
-        .add_filter("Material Launcher Pack (*.mlpack)", &["mlpack"])
-        .blocking_save_file();
-    picked.map(|p| p.to_string())
+    tokio::task::spawn_blocking(move || {
+        let raw = default_name.unwrap_or_else(|| "instance".to_string());
+        let safe: String = raw
+            .chars()
+            .map(|c| if "<>:\"/\\|?*".contains(c) { '_' } else { c })
+            .collect();
+        let safe_trimmed = if safe.trim().is_empty() { "instance" } else { safe.trim() };
+        app.dialog()
+            .file()
+            .set_title("Экспортировать сборку")
+            .set_file_name(format!("{}.zip", safe_trimmed))
+            .add_filter("Архив сборки (*.zip)", &["zip"])
+            .add_filter("Material Launcher Pack (*.mlpack)", &["mlpack"])
+            .blocking_save_file()
+            .map(|p| p.to_string())
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 #[tauri::command]
@@ -376,14 +392,18 @@ pub async fn mc_export_instance(app: AppHandle, instance_id: String, dest_path: 
 
 #[tauri::command]
 pub async fn mc_select_import_instance_file(app: AppHandle) -> Option<String> {
-    let picked = app
-        .dialog()
-        .file()
-        .set_title("Выберите архив сборки (*.zip, *.mlpack)")
-        .add_filter("Архив сборки (*.zip, *.mlpack)", &["zip", "mlpack"])
-        .add_filter("Все файлы", &["*"])
-        .blocking_pick_file();
-    picked.map(|p| p.to_string())
+    tokio::task::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("Выберите архив сборки (*.zip, *.mlpack)")
+            .add_filter("Архив сборки (*.zip, *.mlpack)", &["zip", "mlpack"])
+            .add_filter("Все файлы", &["*"])
+            .blocking_pick_file()
+            .map(|p| p.to_string())
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 #[tauri::command]

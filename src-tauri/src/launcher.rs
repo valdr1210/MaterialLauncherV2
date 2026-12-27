@@ -1,5 +1,5 @@
 use crate::auth::refresh_microsoft_token;
-use crate::config::{get_instance_dir, get_instance_mods_dir, get_minecraft_dir, load_config, prism_dir, save_config};
+use crate::config::{get_instance_dir, get_instance_mods_dir, get_minecraft_dir, load_config, prism_dir};
 use crate::java::{apply_windows_gpu_preference, get_java_major_version, resolve_java_for_version};
 use crate::modloaders::{
     ensure_authlib_injector, ensure_fabric_profile, ensure_forge_installer, ensure_forge_wrapper,
@@ -211,7 +211,7 @@ fn emit_progress(app: &AppHandle, kind: &str, current: usize, total: usize) {
 }
 
 pub async fn launch_minecraft(app: AppHandle, opts: Value) -> Result<Value, String> {
-    let mut cfg = load_config();
+    let cfg = load_config();
     let version_id = opts
         .get("version")
         .and_then(|v| v.as_str())
@@ -319,13 +319,18 @@ pub async fn launch_minecraft(app: AppHandle, opts: Value) -> Result<Value, Stri
     if acc_type == "mojang" && !active_acc.get("refresh_token").and_then(|v| v.as_str()).unwrap_or("").is_empty() {
         match refresh_microsoft_token(&mut active_acc).await {
             Ok(_) => {
-                if let Some(accs) = cfg.get_mut("accounts").and_then(|v| v.as_array_mut()) {
-                    let acc_name = active_acc.get("name").and_then(|v| v.as_str()).unwrap_or("");
-                    if let Some(found) = accs.iter_mut().find(|a| a.get("name").and_then(|v| v.as_str()) == Some(acc_name)) {
-                        *found = active_acc.clone();
-                        let _ = save_config(&cfg);
+                let refreshed_acc = active_acc.clone();
+                let acc_name = refreshed_acc.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let _ = crate::config::update_config(|latest_cfg| {
+                    if let Some(accs) = latest_cfg.get_mut("accounts").and_then(|v| v.as_array_mut()) {
+                        if let Some(found) = accs.iter_mut().find(|a| {
+                            a.get("name").and_then(|v| v.as_str()) == Some(&acc_name)
+                                && a.get("type").and_then(|v| v.as_str()) == Some("mojang")
+                        }) {
+                            *found = refreshed_acc;
+                        }
                     }
-                }
+                });
                 emit_log(&app, "[MaterialLauncher]: Microsoft token refreshed in background.");
             }
             Err(e) => {
@@ -384,14 +389,24 @@ pub async fn launch_minecraft(app: AppHandle, opts: Value) -> Result<Value, Stri
     if loader_type == "fabric" {
         emit_status(&app, json!({ "status": "preparing", "message": "Подготовка загрузчика Fabric..." }));
         custom_profile = ensure_fabric_profile(&version_id, preferred_loader).await;
-        if let Some(ref p) = custom_profile {
-            emit_log(&app, &format!("[MaterialLauncher]: Fabric profile ready: {}", p));
+        match custom_profile {
+            Some(ref p) => {
+                emit_log(&app, &format!("[MaterialLauncher]: Fabric profile ready: {}", p));
+            }
+            None => {
+                return Err(format!("Не удалось подготовить профиль Fabric для Minecraft {}", version_id));
+            }
         }
     } else if loader_type == "quilt" {
         emit_status(&app, json!({ "status": "preparing", "message": "Подготовка загрузчика Quilt..." }));
         custom_profile = ensure_quilt_profile(&version_id, preferred_loader).await;
-        if let Some(ref p) = custom_profile {
-            emit_log(&app, &format!("[MaterialLauncher]: Quilt profile ready: {}", p));
+        match custom_profile {
+            Some(ref p) => {
+                emit_log(&app, &format!("[MaterialLauncher]: Quilt profile ready: {}", p));
+            }
+            None => {
+                return Err(format!("Не удалось подготовить профиль Quilt для Minecraft {}", version_id));
+            }
         }
     } else if loader_type == "forge" {
         emit_status(&app, json!({ "status": "preparing", "message": "Подготовка загрузчика Forge..." }));
@@ -402,8 +417,11 @@ pub async fn launch_minecraft(app: AppHandle, opts: Value) -> Result<Value, Stri
             }
             Err(e) => {
                 emit_log(&app, &format!("[MaterialLauncher]: Forge preparation error: {}", e));
+                return Err(format!("Не удалось подготовить Forge для Minecraft {}: {}", version_id, e));
             }
         }
+    } else if loader_type == "neoforge" {
+        return Err(format!("Автозапуск NeoForge для Minecraft {} пока не поддерживается в этом бэкенде", version_id));
     }
 
     emit_log(&app, &format!("[MaterialLauncher]: Launching Minecraft {} ({})", version_id, version_type));
@@ -728,7 +746,7 @@ pub async fn launch_minecraft(app: AppHandle, opts: Value) -> Result<Value, Stri
             .replace("${library_directory}", &libs_root.to_string_lossy())
             .replace("${classpath_separator}", classpath_sep())
             .replace("${launcher_name}", "MaterialLauncher")
-            .replace("${launcher_version}", "1.2.0")
+            .replace("${launcher_version}", env!("CARGO_PKG_VERSION"))
             .replace("${classpath}", &cp_str)
             .replace("${resolution_width}", &width.to_string())
             .replace("${resolution_height}", &height.to_string())
@@ -770,7 +788,9 @@ pub async fn launch_minecraft(app: AppHandle, opts: Value) -> Result<Value, Stri
         .to_lowercase();
     if java_major >= 21 && (gc_preset == "zgc" || (gc_preset == "auto" && max_ram >= 6144)) {
         jvm_args.push("-XX:+UseZGC".to_string());
-        jvm_args.push("-XX:+ZGenerational".to_string());
+        if java_major <= 23 {
+            jvm_args.push("-XX:+ZGenerational".to_string());
+        }
         emit_log(&app, "[MaterialLauncher]: Enabled ultra-low-latency Generational ZGC");
     } else if !jvm_args.iter().any(|a| a.contains("UseG1GC") || a.contains("UseZGC") || a.contains("UseParallelGC")) {
         for flag in [
@@ -887,12 +907,17 @@ pub async fn launch_minecraft(app: AppHandle, opts: Value) -> Result<Value, Stri
         .args(&jvm_args)
         .arg(&main_class)
         .args(&game_args)
-        .env("__NV_PRIME_RENDER_OFFLOAD", "1")
-        .env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
-        .env("DRI_PRIME", "1")
-        .env("SHIM_MCCOMPAT", "0")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+
+    #[cfg(target_os = "linux")]
+    {
+        if std::path::Path::new("/dev/nvidia0").exists() {
+            cmd.env("__NV_PRIME_RENDER_OFFLOAD", "1")
+                .env("__GLX_VENDOR_LIBRARY_NAME", "nvidia");
+        }
+        cmd.env("DRI_PRIME", "1").env("SHIM_MCCOMPAT", "0");
+    }
 
     #[cfg(windows)]
     {
@@ -910,7 +935,7 @@ pub async fn launch_minecraft(app: AppHandle, opts: Value) -> Result<Value, Stri
     let app_out = app.clone();
     let app_err = app.clone();
 
-    if let Some(out) = stdout {
+    let stdout_task = stdout.map(|out| {
         tokio::spawn(async move {
             let mut lines = BufReader::new(out).lines();
             while let Ok(Some(line)) = lines.next_line().await {
@@ -919,16 +944,16 @@ pub async fn launch_minecraft(app: AppHandle, opts: Value) -> Result<Value, Stri
                 }
                 emit_log(&app_out, &line);
             }
-        });
-    }
-    if let Some(err) = stderr {
+        })
+    });
+    let stderr_task = stderr.map(|err| {
         tokio::spawn(async move {
             let mut lines = BufReader::new(err).lines();
             while let Ok(Some(line)) = lines.next_line().await {
                 emit_log(&app_err, &line);
             }
-        });
-    }
+        })
+    });
 
     let close_on_exit = opts
         .get("closeLauncherOnExit")
@@ -937,9 +962,15 @@ pub async fn launch_minecraft(app: AppHandle, opts: Value) -> Result<Value, Stri
 
     tokio::spawn(async move {
         let code = match child.wait().await {
-            Ok(status) => status.code().unwrap_or(0),
+            Ok(status) => status.code().unwrap_or(1),
             Err(_) => 1,
         };
+        if let Some(t) = stdout_task {
+            let _ = t.await;
+        }
+        if let Some(t) = stderr_task {
+            let _ = t.await;
+        }
         emit_log(&app, &format!("Minecraft exited with code: {}", code));
         let _ = app.emit("mc-launch-close", code);
         emit_status(&app, json!({ "status": "closed", "message": format!("Minecraft закрыт ({})", code), "exitCode": code }));
